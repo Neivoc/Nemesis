@@ -20,6 +20,7 @@ TARGET="${1:?uso: agent.sh <target>}"
 REPORT="${REPORT:-report.md}"
 MODEL="${AGENT_MODEL:-deepseek/deepseek-chat}"
 RUNNER="$SCRIPT_DIR/tools/run-tool.sh"
+export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$SCRIPT_DIR/opencode.json}"
 FORMAT_FILE="${FORMAT_FILE:-$SCRIPT_DIR/report-format.md}"
 FORMAT_TEXT="$(cat "$FORMAT_FILE" 2>/dev/null || true)"
 mkdir -p out

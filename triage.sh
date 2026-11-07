@@ -30,6 +30,7 @@ MODEL="${TRIAGE_MODEL:-deepseek/deepseek-chat}"
 
 mkdir -p "$TRIAGE_DIR"
 : "${DEEPSEEK_API_KEY:?[triage] falta DEEPSEEK_API_KEY en el entorno}"
+export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$SCRIPT_DIR/opencode.json}"
 
 # --- Definición de facetas: faceta -> "skill|fichero_de_datos" ---
 # Añadir una faceta nueva = una línea aquí + su skill en skills/.
