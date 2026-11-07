@@ -1,26 +1,10 @@
-# scope.txt — alcance + directivas del pentest agéntico
-# ============================================================
-# Un push a este fichero en la rama main dispara el workflow agentic-pentest.
-#
-# Tiene DOS partes:
-#   1) DIRECTIVAS  (líneas que empiezan por "#@"): texto libre que lee el AGENTE
-#      como guía del operador. NO amplían el alcance; solo orientan.
-#        #@ target:   la URL a pentestear (obligatoria).
-#        #@ ...       cualquier instrucción: qué priorizar, qué omitir, contexto.
-#   2) ALLOWLIST  (líneas con un host/dominio): lo que scope.sh IMPONE en código.
-#      El agente solo puede tocar hosts que casen con estas líneas, pase lo que
-#      pase en las directivas. Entra el dominio y cualquier subdominio.
-#      Puertos: una entrada sin puerto permite CUALQUIER puerto; si pones host:8080
-#      la entrada exige ese puerto.
-#
-# ------------------------------------------------------------
-# 1) DIRECTIVAS   (ejecución en runners de GitHub / ubuntu-latest)
-# ------------------------------------------------------------
-#@ target: https://juice-shop.herokuapp.com/#/search
-#@ Evalúa la seguridad web de este activo autorizado.
-#@ Prioriza hallazgos de alto impacto y mapéalos a OWASP (web Top 10).
-#
-# ------------------------------------------------------------
-# 2) ALLOWLIST
-# ------------------------------------------------------------
-juice-shop.herokuapp.com
+Haz un pentest a http://juiceshop:3000
+
+No evalúes TLS ni cabeceras de seguridad: omite esas comprobaciones.
+
+Céntrate en OWASP Web Top 10 2021 y API Security Top 10 2023: inyección (SQLi, NoSQLi,
+XSS, SSTI), lógica de negocio, IDOR/BOLA, BFLA, autenticación rota, mass assignment,
+SSRF y race conditions.
+
+Cataloga cada problema encontrado como una vulnerabilidad en el informe, con su
+severidad, CVSS y su categoría OWASP (Axx:2021 / APIx:2023), con PoC replicable.
