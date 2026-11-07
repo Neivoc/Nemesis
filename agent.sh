@@ -18,7 +18,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET="${1:?uso: agent.sh <target>}"
 REPORT="${REPORT:-report.md}"
-MODEL="${AGENT_MODEL:-deepseek/deepseek-chat}"
+MODEL="${AGENT_MODEL:-deepseek/deepseek-v4-pro}"
 RUNNER="$SCRIPT_DIR/tools/run-tool.sh"
 export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$SCRIPT_DIR/opencode.json}"
 FORMAT_FILE="${FORMAT_FILE:-$SCRIPT_DIR/report-format.md}"

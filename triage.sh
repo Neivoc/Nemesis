@@ -26,23 +26,27 @@ SKILLS_DIR="${SKILLS_DIR:-$SCRIPT_DIR/skills}"
 OUT_DIR="${OUT_DIR:-out}"
 TRIAGE_DIR="${TRIAGE_DIR:-$OUT_DIR/triage}"
 REPORT="${REPORT:-report.md}"
-MODEL="${TRIAGE_MODEL:-deepseek/deepseek-chat}"
+MODEL="${TRIAGE_MODEL:-deepseek/deepseek-v4-pro}"
+SYNTH_MODEL="${TRIAGE_SYNTH_MODEL:-$MODEL}"
 
 mkdir -p "$TRIAGE_DIR"
 : "${DEEPSEEK_API_KEY:?[triage] falta DEEPSEEK_API_KEY en el entorno}"
 export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$SCRIPT_DIR/opencode.json}"
 
-# --- Definición de facetas: faceta -> "skill|fichero_de_datos" ---
+# --- Definición de facetas: "faceta|skill|datos|modelo_opcional" ---
+# El 4º campo (modelo) es opcional: si se omite, usa $MODEL. Así puedes dar
+# un modelo distinto a una faceta concreta (p. ej. uno más barato para triage
+# masivo y uno más potente para el sintetizador vía TRIAGE_SYNTH_MODEL).
 # Añadir una faceta nueva = una línea aquí + su skill en skills/.
 FACETS=(
-  "servicios|servicios.md|$OUT_DIR/nmap.txt"
-  "cabeceras|cabeceras.md|$OUT_DIR/headers.txt"
-  "tls|tls.md|$OUT_DIR/tls.txt"
-  "nuclei|nuclei-owasp.md|$OUT_DIR/nuclei.jsonl"
-  "xss|xss.md|$OUT_DIR/xss.txt"
-  "jwt|jwt.md|$OUT_DIR/jwt.txt"
-  "secretos|secretos.md|$OUT_DIR/secrets.txt"
-  "llm|llm-owasp.md|$OUT_DIR/llm.txt"
+  "servicios|servicios.md|$OUT_DIR/nmap.txt|"
+  "cabeceras|cabeceras.md|$OUT_DIR/headers.txt|"
+  "tls|tls.md|$OUT_DIR/tls.txt|"
+  "nuclei|nuclei-owasp.md|$OUT_DIR/nuclei.jsonl|"
+  "xss|xss.md|$OUT_DIR/xss.txt|"
+  "jwt|jwt.md|$OUT_DIR/jwt.txt|"
+  "secretos|secretos.md|$OUT_DIR/secrets.txt|"
+  "llm|llm-owasp.md|$OUT_DIR/llm.txt|"
 )
 
 # --- Filtro opcional de facetas (TRIAGE_FACETS="llm" o "servicios tls") ---
@@ -58,16 +62,16 @@ fi
 # --- Backend DeepSeek (sin tools: PLAN_MODE) ---
 # $1 = prompt, $2 = fichero de salida
 ds_run() {
-  local prompt="$1" outfile="$2"
+  local prompt="$1" outfile="$2" model="${3:-$MODEL}"
   OPENCODE_EXPERIMENTAL_PLAN_MODE=1 \
-    opencode run "$prompt" --model "$MODEL" --output "$outfile"
+    opencode run "$prompt" --model "$model" --output "$outfile"
 }
 
 nonempty() { [[ -s "$1" ]] && [[ -n "$(tr -d '[:space:]' < "$1")" ]]; }
 
 # --- Un subagente por faceta ---
 run_facet() {
-  local name="$1" skill_file="$2" data_file="$3"
+  local name="$1" skill_file="$2" data_file="$3" fmodel="${4:-$MODEL}"
   local out_md="$TRIAGE_DIR/$name.md"
   local skill_path="$SKILLS_DIR/$skill_file"
   local t0=$SECONDS
@@ -101,8 +105,8 @@ $data_text
 Devuelve solo el informe parcial en Markdown, empezando por "## Faceta: $name".
 EOF
 
-  echo "[triage][$name] analizando $data_file ..." >&2
-  if ds_run "$prompt" "$out_md" && nonempty "$out_md"; then
+  echo "[triage][$name] analizando $data_file (modelo $fmodel) ..." >&2
+  if ds_run "$prompt" "$out_md" "$fmodel" && nonempty "$out_md"; then
     echo "[triage][$name] OK en $((SECONDS - t0))s -> $out_md" >&2
   else
     echo "[triage][$name] ERROR: el LLM no produjo salida" >&2
@@ -116,8 +120,8 @@ echo "[triage] lanzando ${#FACETS[@]} subagentes en paralelo ..." >&2
 declare -A PID2NAME=()
 rc=0
 for f in "${FACETS[@]}"; do
-  IFS='|' read -r name skill data <<<"$f"
-  run_facet "$name" "$skill" "$data" &
+  IFS='|' read -r name skill data fmodel <<<"$f"
+  run_facet "$name" "$skill" "$data" "$fmodel" &
   PID2NAME[$!]="$name"
 done
 for pid in "${!PID2NAME[@]}"; do
@@ -159,7 +163,7 @@ EOF
 echo "[triage] sintetizando informe final -> $REPORT" >&2
 T_SYNTH=$SECONDS
 : > "$REPORT"
-if ds_run "$SYNTH_PROMPT" "$REPORT" && nonempty "$REPORT"; then
+if ds_run "$SYNTH_PROMPT" "$REPORT" "$SYNTH_MODEL" && nonempty "$REPORT"; then
   echo "[triage] informe final en $((SECONDS - T_SYNTH))s (total $((SECONDS - T_START))s) -> $REPORT" >&2
 else
   echo "[triage] ERROR: $REPORT quedó vacío" >&2
