@@ -1,62 +1,127 @@
 #!/usr/bin/env bash
 # ============================================================
-# scope.sh — control de alcance por DOMINIO / SUBDOMINIO
+# scope.sh — alcance a partir de un ENCARGO EN TEXTO PLANO
 # ------------------------------------------------------------
-# scope.txt lista dominios/hosts autorizados. Entra el dominio y
-# CUALQUIER subdominio suyo. Ejemplo: 'miempresa.local' autoriza
-# 'api.miempresa.local', 'app.miempresa.local', etc.
+# scope.txt se escribe como si le hablaras al pentester. Ejemplo:
 #
-# Doble función:
-#   1) Validar el target antes de tocarlo.
-#   2) FILTRAR hosts descubiertos para NUNCA tocar terceros
-#      (APIs externas, CDNs, etc.). Escanear a un tercero sin
-#      autorización es ilegal, aunque tu app lo invoque.
+#     Haz un pentest a https://www.ejemplo.com
+#     No hagas análisis TLS ni evaluación de cabeceras.
+#     No toques el subdominio admin.ejemplo.com.
+#     Prioriza inyección y lógica de negocio.
+#
+# De ese texto, scope.sh deduce EN CÓDIGO (lo único que no se interpreta a ojo):
+#   - HOST AUTORIZADO: el dominio de la URL del objetivo (muro duro + subdominios).
+#   - EXCLUSIONES DURAS: hosts tras "no toques / omite / excluye ...", y líneas '!host'.
+# Todo lo demás es tu encargo, que se le pasa tal cual al agente como directivas.
+#
+# Sigue siendo compatible con el formato antiguo ('#@ directiva' + línea de dominio).
 #
 # Uso:
-#   scope.sh check <host>   -> exit 0 si está en scope, 1 si no
+#   scope.sh check <host>   -> exit 0 si en scope, 1 si no (o excluido)
 #   scope.sh filter         -> lee hosts por stdin, emite solo los en scope
+#   scope.sh target         -> URL del objetivo
+#   scope.sh directives     -> el encargo en texto (lo que lee el agente)
 # ============================================================
-set -euo pipefail
+set -uo pipefail
 
 SCOPE_FILE="${SCOPE_FILE:-scope.txt}"
 
-_entries() { grep -vE '^[[:space:]]*(#|$)' "$SCOPE_FILE" | sed 's/[[:space:]]//g'; }
-
-# Separa host y puerto de un valor que puede traer esquema/ruta/puerto.
-# Devuelve "host puerto" (puerto vacío si no lo hay). Puertos permitidos, no se restringe.
-_split() {
+# --- host "pelado" desde una URL o host (sin esquema/ruta/puerto/www) ---
+_host_from() {
   local x="${1,,}"
   x="${x#http://}"; x="${x#https://}"
-  x="${x%%/*}"               # quita ruta
-  local host port
-  if [[ "$x" == *:* ]]; then host="${x%%:*}"; port="${x##*:}"; else host="$x"; port=""; fi
-  host="${host%.}"           # quita punto final
-  printf '%s %s' "$host" "$port"
+  x="${x%%/*}"; x="${x%%:*}"; x="${x%.}"
+  printf '%s' "$x"
+}
+_reg_domain() { local h; h="$(_host_from "$1")"; printf '%s' "${h#www.}"; }
+
+# ¿La línea (trim) es una REGLA de host (un solo token con punto, opcional '!')
+# y no una frase? Sirve para separar reglas de scope del texto en prosa.
+_is_host_rule() {
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"
+  [[ -z "$s" ]] && return 1
+  [[ "$s" == *[[:space:]]* ]] && return 1
+  [[ "$s" =~ ^!?[A-Za-z0-9][A-Za-z0-9.*_-]*(:[0-9]+)?$ ]] && [[ "$s" == *.* ]]
 }
 
-# Solo host (para mensajes/comparación).
-_norm() { local h p; read -r h p < <(_split "$1"); printf '%s' "$h"; }
+# --- EL ENCARGO (prosa): líneas humanas, sin comentarios estructurales ni reglas de host ---
+_brief() {
+  local line
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -z "${line//[[:space:]]/}" ]] && continue
+    if [[ "$line" =~ ^[[:space:]]*#@ ]]; then           # formato viejo: '#@ directiva'
+      line="${line#*#@}"; printf '%s\n' "${line# }"; continue
+    fi
+    [[ "$line" =~ ^[[:space:]]*# ]] && continue          # comentario estructural
+    _is_host_rule "$line" && continue                    # regla de host, no prosa
+    printf '%s\n' "$line"
+  done < "$SCOPE_FILE"
+}
 
-# Representación host[:puerto] para mostrar.
-_show() { local h p; read -r h p < <(_split "$1"); [[ -n "$p" ]] && printf '%s:%s' "$h" "$p" || printf '%s' "$h"; }
+# Reglas de host sueltas (formato viejo o '!host'), ya trim.
+_host_rules() {
+  local line s
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^[[:space:]]*#@ ]] && continue
+    [[ "$line" =~ ^[[:space:]]*# ]] && continue
+    if _is_host_rule "$line"; then
+      s="${line#"${line%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"
+      printf '%s\n' "$s"
+    fi
+  done < "$SCOPE_FILE"
+}
+
+# --- URL del objetivo: línea 'target:'/'objetivo:' o la primera URL del texto ---
+_target_url() {
+  local u
+  u="$(_brief | grep -iE '^[[:space:]]*(target|objetivo)[[:space:]]*:' | head -1 \
+        | sed -E 's/^[^:]*:[[:space:]]*//' || true)"
+  [[ -z "$u" ]] && u="$(_brief | grep -oiE 'https?://[^[:space:]]+' | head -1 || true)"
+  [[ -z "$u" ]] && u="$(_host_rules | grep -v '^!' | head -1 || true)"
+  printf '%s' "$u"
+}
+
+# --- Hosts PERMITIDOS: dominio del target + reglas 'allow' sueltas ---
+_allow_hosts() {
+  local t h; t="$(_target_url)"
+  [[ -n "$t" ]] && { _reg_domain "$t"; echo; }
+  _host_rules | grep -v '^!' | while IFS= read -r h; do [[ -n "$h" ]] && { _reg_domain "$h"; echo; }; done
+}
+
+# --- Hosts EXCLUIDOS (bloqueo duro): '!host' + hosts tras verbos de exclusión en prosa ---
+_deny_hosts() {
+  _host_rules | grep '^!' | sed 's/^!//' || true
+  _brief | grep -iE 'no[[:space:]]+toques|no[[:space:]]+ataques|omit|exclu|no[[:space:]]+incluyas|fuera[[:space:]]+de[[:space:]]+alcance' \
+    | grep -oiE '[a-z0-9][a-z0-9.-]*\.[a-z]{2,}' || true
+}
 
 in_scope() {
   local host port e eh ep
-  read -r host port < <(_split "$1")
+  read -r host port < <(
+    x="${1,,}"; x="${x#http://}"; x="${x#https://}"; x="${x%%/*}"
+    if [[ "$x" == *:* ]]; then printf '%s %s' "${x%%:*}" "${x##*:}"; else printf '%s ' "$x"; fi
+  )
+  host="${host%.}"
   [[ -z "$host" ]] && return 1
-  while IFS= read -r e; do
+
+  # 1) EXCLUSIONES primero (gana el bloqueo).
+  while IFS= read -r e || [[ -n "$e" ]]; do
     [[ -z "$e" ]] && continue
-    read -r eh ep < <(_split "$e")
-    # Coincidencia por dominio o subdominio.
-    if [[ "$host" == "$eh" || "$host" == *".$eh" ]]; then
-      # Si la entrada FIJA un puerto, debe coincidir; si no, cualquier puerto vale.
-      if [[ -z "$ep" || "$ep" == "$port" ]]; then
-        return 0
-      fi
-    fi
-  done < <(_entries)
+    eh="$(_host_from "$e")"
+    [[ "$host" == "$eh" || "$host" == *".$eh" ]] && return 1
+  done < <(_deny_hosts)
+
+  # 2) PERMITIDOS (dominio y subdominios).
+  while IFS= read -r e || [[ -n "$e" ]]; do
+    [[ -z "$e" ]] && continue
+    eh="$(_host_from "$e")"
+    [[ "$host" == "$eh" || "$host" == *".$eh" ]] && return 0
+  done < <(_allow_hosts)
   return 1
 }
+
+_show() { local h; h="$(_host_from "$1")"; printf '%s' "$h"; }
 
 case "${1:-}" in
   check)
@@ -64,32 +129,22 @@ case "${1:-}" in
     if in_scope "$host"; then
       echo "in-scope: $(_show "$host")"
     else
-      echo "::error::OUT-OF-SCOPE: $host (no casa con ningún dominio de $SCOPE_FILE)" >&2
+      echo "::error::OUT-OF-SCOPE: $host (no autorizado o excluido en $SCOPE_FILE)" >&2
       exit 1
     fi
     ;;
   filter)
     while IFS= read -r h; do
       [[ -z "$h" ]] && continue
-      if in_scope "$h"; then
-        echo "$h"
-      else
-        echo "descartado (fuera de scope): $h" >&2
-      fi
+      if in_scope "$h"; then echo "$h"; else echo "descartado (fuera de scope): $h" >&2; fi
     done
     ;;
-  target)
-    # Imprime el valor de la directiva '#@ target:' (la URL a pentestear).
-    grep -E '^#@[[:space:]]*target:' "$SCOPE_FILE" | head -1 \
-      | sed -E 's/^#@[[:space:]]*target:[[:space:]]*//'
-    ;;
-  directives)
-    # Imprime las directivas en texto libre (líneas '#@' salvo target).
-    grep -E '^#@' "$SCOPE_FILE" | grep -vE '^#@[[:space:]]*target:' \
-      | sed -E 's/^#@[[:space:]]?//'
-    ;;
+  target)     _target_url; echo ;;
+  directives) _brief ;;
+  allow)      _allow_hosts ;;   # util para depurar
+  deny)       _deny_hosts ;;    # util para depurar
   *)
-    echo "uso: scope.sh {check <host> | filter | target | directives}" >&2
+    echo "uso: scope.sh {check <host> | filter | target | directives | allow | deny}" >&2
     exit 2
     ;;
 esac

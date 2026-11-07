@@ -22,9 +22,12 @@ TARGET="${1:-}"; shift || true
 
 ts() { date -Is; }
 
-# 1) Allowlist — SOLO no destructivas. sqlmap(escritura)/garak NO están aquí a propósito.
+# 1) Allowlist — herramientas aprobadas. sqlmap(escritura masiva)/garak NO están aquí.
+#    http/replay son clientes HTTP con estado: pueden hacer requests que cambian estado
+#    (necesario para probar lógica de negocio y race conditions), pero SIEMPRE con
+#    scope + auditoría. El límite sigue siendo scope.txt, no el método HTTP.
 case "$TOOL" in
-  nmap|nuclei|httpx|katana|dalfox|arjun|testssl|trufflehog|jwt|headers) : ;;
+  nmap|nuclei|httpx|katana|dalfox|arjun|testssl|trufflehog|jwt|headers|http|replay) : ;;
   *) echo "[run-tool] DENEGADO: herramienta '$TOOL' no permitida" >&2
      echo "$(ts) DENY-TOOL tool=$TOOL target=$TARGET" >> "$AUDIT"; exit 3 ;;
 esac
@@ -39,8 +42,25 @@ case "$TOOL" in
      fi ;;
 esac
 
-# 3) Auditoría
+# 3) Auditoría — se registran los args ANTES de sustituir credenciales (los placeholders
+#    quedan en el log, nunca la contraseña real).
 echo "$(ts) RUN tool=$TOOL target=$TARGET args=$*" >> "$AUDIT"
+
+# 3b) Sustitución de credenciales (solo http/replay): el agente usa los placeholders
+#     __CREDS_USER__ / __CREDS_PASS__ y el wrapper los reemplaza desde el fichero de
+#     credenciales (fuera de git). Así la contraseña NUNCA entra al contexto del modelo.
+#     Formato de creds.txt:  user=...\n pass=...
+CREDS_FILE="${AGENT_CREDS_FILE:-$SCRIPT_DIR/../creds.txt}"
+if [[ "$TOOL" == http || "$TOOL" == replay ]] && [ -f "$CREDS_FILE" ]; then
+  CU="$(sed -n 's/^user=//p' "$CREDS_FILE" | head -1)"
+  CP="$(sed -n 's/^pass=//p' "$CREDS_FILE" | head -1)"
+  newargs=()
+  for a in "$@"; do a="${a//__CREDS_USER__/$CU}"; a="${a//__CREDS_PASS__/$CP}"; newargs+=("$a"); done
+  set -- "${newargs[@]}"
+fi
+
+# Cookie-jar persistente entre llamadas → mantiene la sesión para http/replay.
+JAR="${AGENT_COOKIE_JAR:-$(dirname "$AUDIT")/http-cookies.txt}"
 
 # Extrae host y puerto (el target puede traer esquema/ruta/puerto). Puertos permitidos.
 _hostport() {
@@ -61,4 +81,18 @@ case "$TOOL" in
   headers)    exec curl -skSIL --max-time 20 "$TARGET" "$@" ;;
   trufflehog) exec trufflehog filesystem "$TARGET" "$@" ;;   # target = ruta local
   jwt)        exec jwt_tool "$TARGET" "$@" ;;                 # target = token JWT
+  # Cliente HTTP con sesión: un request arbitrario (método/cabeceras/cuerpo vía args).
+  # Ej: run-tool.sh http https://t/rest/user/login -X POST -H 'Content-Type: application/json' \
+  #       -d '{"email":"__CREDS_USER__","password":"__CREDS_PASS__"}'
+  http)       exec curl -sk --max-time 30 -b "$JAR" -c "$JAR" "$@" "$TARGET" ;;
+  # Concurrencia para race conditions: N requests idénticos en paralelo con la misma sesión.
+  # Ej: run-tool.sh replay https://t/rest/basket/1/coupon/XYZ 15 -X PUT
+  replay)     COUNT="${1:-10}"; shift || true
+              case "$COUNT" in ''|*[!0-9]*) COUNT=10 ;; esac
+              [ "$COUNT" -gt 100 ] && COUNT=100   # tope duro: demostrar, no floodear
+              echo "[run-tool] replay N=$COUNT -> $TARGET" >&2
+              for i in $(seq 1 "$COUNT"); do
+                ( printf '#%s ' "$i"; curl -sk --max-time 20 -b "$JAR" -c "$JAR" -w '[HTTP %{http_code} %{time_total}s]\n' "$@" "$TARGET" ) &
+              done
+              wait ;;
 esac

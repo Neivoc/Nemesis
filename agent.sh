@@ -7,11 +7,15 @@
 # escribe report.md.
 #
 # Guardarraíles (en código, no en el prompt):
-#   - Solo puede ejecutar vía tools/run-tool.sh → allowlist + scope + auditoría.
-#   - Herramientas destructivas (sqlmap escritura, garak) NO disponibles aquí.
-#   - El contenedor efímero/aislado del runner interno es el sandbox real.
+#   - Debería ejecutar vía tools/run-tool.sh → allowlist + scope + auditoría.
+#   - sqlmap (escritura masiva) y garak NO están en la allowlist.
+#   - http/replay SÍ pueden cambiar estado (necesario para lógica de negocio y race
+#     conditions), pero siguen pasando por scope + auditoría del wrapper.
+#   - OJO: la allowlist solo contiene si el agente usa el wrapper; su shell nativa no
+#     está bloqueada. La contención REAL sigue siendo el contenedor efímero del runner.
 #
-# Requiere DEEPSEEK_API_KEY. Opcional: AGENT_MODEL, REPORT, AGENT_MAX_STEPS.
+# Requiere DEEPSEEK_API_KEY. Opcional: AGENT_MODEL, REPORT, AGENT_MAX_STEPS,
+#   AGENT_CREDS_FILE (default creds.txt), AGENT_DIRECTIVES.
 # ============================================================
 set -euo pipefail
 
@@ -29,7 +33,29 @@ mkdir -p out
 # Valida el objetivo ANTES de arrancar al agente (defensa en profundidad).
 bash "$SCRIPT_DIR/scope.sh" check "$TARGET"
 
-DIRECTIVES="${AGENT_DIRECTIVES:-(ninguna)}"
+# Directivas del operador: si no se pasan por entorno, se leen de scope.txt (líneas '#@'),
+# igual que hace el workflow. Así "ponlo en el scope" funciona también en local.
+DIRECTIVES="${AGENT_DIRECTIVES:-$(bash "$SCRIPT_DIR/scope.sh" directives 2>/dev/null)}"
+DIRECTIVES="${DIRECTIVES:-(ninguna)}"
+
+# Playbooks: el "saber hacer" por clase de vuln que requiere criterio (no escáner).
+# Se concatenan al prompt para que el agente sepa CÓMO y CUÁNDO probarlas.
+PLAYBOOKS=""
+for pb in "$SCRIPT_DIR"/playbooks/*.md; do
+  [ -f "$pb" ] && PLAYBOOKS+="$(printf '\n\n--- %s ---\n' "$(basename "$pb")")$(cat "$pb")"
+done
+
+# Credenciales: si existe creds.txt (fuera de git), avisamos al agente de que hay sesión
+# disponible vía placeholders. La contraseña NO se incluye aquí: la sustituye run-tool.sh.
+CREDS_FILE="${AGENT_CREDS_FILE:-$SCRIPT_DIR/creds.txt}"
+if [ -f "$CREDS_FILE" ]; then
+  CREDS_NOTE="Hay credenciales de test AUTORIZADas disponibles. NO las conoces en claro:
+usa los placeholders __CREDS_USER__ y __CREDS_PASS__ en los args de 'http'/'replay' y el
+wrapper los sustituye. Haz login una vez (POST al endpoint de login) y la cookie-jar
+mantiene la sesión para las llamadas siguientes."
+else
+  CREDS_NOTE="No hay credenciales configuradas: limítate a lo que se pruebe sin autenticar."
+fi
 
 read -r -d '' MISSION <<EOF || true
 Eres un pentester autónomo trabajando SOLO sobre activos autorizados en una red interna.
@@ -42,19 +68,34 @@ $DIRECTIVES
 CÓMO EJECUTAR HERRAMIENTAS (regla absoluta):
 - Usa EXCLUSIVAMENTE este comando para lanzar cualquier herramienta:
     bash $RUNNER <tool> <target> [args]
-- Herramientas disponibles (todas NO destructivas):
-    nmap, nuclei, httpx, katana, dalfox, arjun, testssl, headers, trufflehog, jwt
-- NO invoques binarios por su cuenta ni uses rutas alternativas. NADA destructivo.
+- Herramientas disponibles:
+    nmap, nuclei, httpx, katana, dalfox, arjun, testssl, headers, trufflehog, jwt,
+    http   (cliente HTTP con sesión: método/cabeceras/cuerpo vía args; mantiene cookie)
+    replay (N requests en paralelo con la misma sesión, para race conditions)
+- NO invoques binarios por tu cuenta ni uses rutas alternativas: SIEMPRE vía run-tool.sh
+  (así todo queda con scope + auditoría). No uses sqlmap/garak ni exfiltración masiva.
 - run-tool.sh RECHAZARÁ cualquier target fuera de scope o herramienta no permitida:
   si te lo rechaza, respétalo y NO insistas ni busques rodeos.
 
-MÉTODO (itera):
-1. Reconoce la superficie (nmap, headers, httpx, katana).
-2. Según lo que encuentres, decide pruebas dirigidas (nuclei, dalfox, arjun, testssl,
-   trufflehog sobre JS descargados, jwt sobre tokens de test).
-3. Correlaciona los hallazgos y razona posibles cadenas (descríbelas; no las ejecutes
-   si implicarían algo destructivo).
-4. Mantente SIEMPRE dentro de "$TARGET" y sus subdominios en scope.
+SESIÓN / CREDENCIALES:
+$CREDS_NOTE
+
+MÉTODO (itera como un pentester real, no solo como escáner):
+1. RECON: superficie con nmap, headers, httpx, katana; baja y lee los bundles JS para
+   reconstruir la API y los flujos (clave si es una SPA: el HTML viene casi vacío).
+2. ESCANEO DIRIGIDO: según lo hallado, nuclei, dalfox, arjun, testssl, trufflehog, jwt.
+3. PRUEBAS CON CRITERIO (usa 'http'/'replay' y los playbooks de abajo) — ejecútalas
+   cuando el contexto lo justifique, no a ciegas:
+   a. Inyección y validación de entradas (SQLi/NoSQLi/comandos) → playbook correspondiente.
+   b. Lógica de negocio y flujos (IDOR, autorización, saltarse pasos, manipular precio/
+      cantidad/rol) → requiere entender la API y, normalmente, sesión.
+   c. Race conditions (límites de un solo uso) → valídalas con 'replay', no las asumas.
+4. CORRELACIONA hallazgos y razona cadenas de explotación (descríbelas; demuestra lo
+   mínimo necesario, sin acciones destructivas ni floods).
+5. Mantente SIEMPRE dentro de "$TARGET" y sus subdominios en scope.
+
+=== PLAYBOOKS (cómo y cuándo probar cada clase) ===
+$PLAYBOOKS
 
 ENTREGA:
 Escribe report.md en Markdown y español siguiendo EXACTAMENTE el formato de abajo,

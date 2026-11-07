@@ -11,3 +11,5 @@ garak*
 *.pem
 *.key
 secrets/
+creds.txt
+out/http-cookies.txt
