@@ -1,10 +1,12 @@
-Haz un pentest a http://juiceshop:3000
+Haz un pentest a http://34.131.42.95:31889
 
-No evalúes TLS ni cabeceras de seguridad: omite esas comprobaciones.
+Es un laboratorio autorizado para pruebas. Actúa como un pentester experto y sé
+exhaustivo.
 
-Céntrate en OWASP Web Top 10 2021 y API Security Top 10 2023: inyección (SQLi, NoSQLi,
-XSS, SSTI), lógica de negocio, IDOR/BOLA, BFLA, autenticación rota, mass assignment,
-SSRF y race conditions.
+Cubre OWASP Web Top 10 2021 y API Security Top 10 2023: reconoce la superficie (incluida
+la API reconstruida desde los bundles JS si es una SPA) y prueba con criterio inyección
+(SQLi, NoSQLi, XSS, SSTI), lógica de negocio, IDOR/BOLA, BFLA, autenticación rota, mass
+assignment, SSRF y race conditions.
 
 Cataloga cada problema encontrado como una vulnerabilidad en el informe, con su
 severidad, CVSS y su categoría OWASP (Axx:2021 / APIx:2023), con PoC replicable.
