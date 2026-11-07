@@ -20,7 +20,7 @@ on:
 
 jobs:
   bench:
-    runs-on: [self-hosted, internal]
+    runs-on: ubuntu-latest
     container:
       image: docker.io/ares001/kali-linuxia:v1.4.1
     services:
