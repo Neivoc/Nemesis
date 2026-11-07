@@ -59,7 +59,7 @@ bench/                     benchmark de calidad
 ## Capa 1: qué trae la imagen
 Scanners: `nmap, nuclei, sqlmap, ffuf`. Activo no destructivo: `dalfox` (XSS), `arjun` (params),
 `jwt_tool` (JWT), `trufflehog` (secretos en JS). Superficie: `httpx`, `katana`. TLS: `testssl.sh`. Wordlists: `seclists`
-(en `/usr/share/seclists`). LLM: `garak`. Utilidades: `jq, curl`. Runtime IA: `nodejs/npm` +
+(en `/usr/share/seclists`). LLM: `garak` (on-demand). Utilidades: `jq, curl`. Runtime IA: `nodejs/npm` +
 OpenCode. Templates de nuclei horneadas. **Ninguna lógica de negocio.**
 
 ## Capa 2: subagentes paralelos + skills
@@ -128,10 +128,10 @@ de esperados según madures las skills.
 
 ## Build + push a Docker Hub (con tag versionado)
 ```bash
-docker build -t ares001/kali-linuxia:v1.3.0 .
-trivy image --severity HIGH,CRITICAL --exit-code 1 ares001/kali-linuxia:v1.3.0  # escanear antes
+docker build -t ares001/kali-linuxia:v1.4.0 .
+trivy image --severity HIGH,CRITICAL --exit-code 1 ares001/kali-linuxia:v1.4.0  # escanear antes
 docker login
-docker push ares001/kali-linuxia:v1.3.0
+docker push ares001/kali-linuxia:v1.4.0
 ```
 Sustituye `ares001` aquí y en los dos workflows (`IMAGE` y `container.image`). Sube el tag al
 cambiar la **imagen**; los cambios de **prompts/skills** no necesitan rebuild (van por git).
@@ -154,7 +154,7 @@ Para medir calidad: Actions → **ai-pentest-benchmark** → *Run workflow*.
 - **Environment:** `pentest-active` con **Required reviewers**.
 - **Runner:** self-hosted con la etiqueta **`internal`**.
 ### En Docker Hub
-- Repo `ares001/kali-linuxia`; imagen construida, escaneada con `trivy` y publicada con tag fijo (`v1.3.0`).
+- Repo `ares001/kali-linuxia`; imagen construida, escaneada con `trivy` y publicada con tag fijo (`v1.4.0`).
 ### En el repo
 - Rellenar `scope.txt` con tus dominios; reemplazar `ares001` en los workflows.
 

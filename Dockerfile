@@ -13,7 +13,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # --- Herramientas de sistema + scanners ---
 # Recon/superficie: httpx-toolkit, katana. TLS: testssl.sh. Wordlists: seclists.
 # Activo no destructivo: dalfox (XSS), arjun (params), trufflehog (secretos). SQLi: sqlmap.
-# Runtime IA: nodejs/npm. jwt_tool y garak se instalan aparte (abajo).
+# Runtime IA: nodejs/npm. jwt_tool se instala aparte (abajo); garak va on-demand.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         nmap \
@@ -42,10 +42,8 @@ RUN apt-get update && \
 RUN curl -fsSL https://opencode.ai/install | bash
 ENV PATH="/root/.opencode/bin:${PATH}"
 
-# --- garak: escáner de vulnerabilidades de LLM (faceta chatbots) ---
-RUN python3 -m venv /opt/garak && \
-    /opt/garak/bin/pip install --no-cache-dir garak && \
-    ln -s /opt/garak/bin/garak /usr/local/bin/garak
+# garak (escáner LLM) NO se hornea: arrastra PyTorch (~6.7GB). Se instala
+# on-demand en llm-scan.sh, solo cuando se prueba un chatbot (fase gateada).
 
 # --- jwt_tool: análisis/ataque de JWT (faceta jwt) ---
 # Desde GitHub (no hay paquete apt estable); venv propio + wrapper en PATH.

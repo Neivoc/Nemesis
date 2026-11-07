@@ -22,7 +22,7 @@ jobs:
   bench:
     runs-on: [self-hosted, internal]
     container:
-      image: docker.io/ares001/kali-linuxia:v1.3.0
+      image: docker.io/ares001/kali-linuxia:v1.4.0
     services:
       vampi:
         image: erev0s/vampi:latest

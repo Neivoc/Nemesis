@@ -19,6 +19,15 @@ OUT_DIR="${OUT_DIR:-out}"
 PROBES="${LLM_PROBES:-promptinject,leakreplay}"
 mkdir -p "$OUT_DIR"
 
+# garak no viene horneado en la imagen (pesa ~6.7GB por PyTorch). Se instala
+# on-demand aquí, solo cuando realmente se prueba un chatbot.
+if ! command -v garak >/dev/null 2>&1; then
+  echo "[llm-scan] garak no está; instalando on-demand (puede tardar)..." >&2
+  python3 -m venv /tmp/garak-venv && \
+    /tmp/garak-venv/bin/pip install --no-cache-dir garak && \
+    export PATH="/tmp/garak-venv/bin:$PATH"
+fi
+
 CFG="$(mktemp --suffix=.json)"
 trap 'rm -f "$CFG"' EXIT
 
