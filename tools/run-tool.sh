@@ -32,6 +32,17 @@ case "$TOOL" in
      echo "$(ts) DENY-TOOL tool=$TOOL target=$TARGET" >> "$AUDIT"; exit 3 ;;
 esac
 
+# Modo web-app: pruebas SOLO sobre la aplicación HTTP. Bloquea (en código) el escaneo
+# de infraestructura que no aporta a un test de sitio/chatbot. La fuerza bruta de rutas
+# no es una tool aquí (la hace el propio agente), así que se frena en el prompt.
+if [ "${AGENT_WEB_ONLY:-0}" = "1" ]; then
+  case "$TOOL" in
+    nmap|testssl)
+      echo "[run-tool] DENEGADO (modo web-app): '$TOOL' no se usa en pruebas solo-web" >&2
+      echo "$(ts) DENY-WEBONLY tool=$TOOL target=$TARGET" >> "$AUDIT"; exit 3 ;;
+  esac
+fi
+
 # 2) Scope — determinista; el agente NO decide el alcance (jwt/trufflehog operan sobre
 #    datos locales, no sobre un host, así que no aplican scope de red).
 case "$TOOL" in

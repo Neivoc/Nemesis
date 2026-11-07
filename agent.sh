@@ -38,6 +38,34 @@ bash "$SCRIPT_DIR/scope.sh" check "$TARGET"
 DIRECTIVES="${AGENT_DIRECTIVES:-$(bash "$SCRIPT_DIR/scope.sh" directives 2>/dev/null)}"
 DIRECTIVES="${DIRECTIVES:-(ninguna)}"
 
+# Modo web-app: se activa con AGENT_WEB_ONLY=1 o si las directivas piden centrarse en el
+# sitio/chat o evitar escaneo de infraestructura. Hace que el "céntrate en X" sea una
+# regla DURA (run-tool.sh bloquea nmap/testssl) y no mera guía blanda.
+WEB_ONLY="${AGENT_WEB_ONLY:-}"
+if [ -z "$WEB_ONLY" ]; then
+  if printf '%s' "$DIRECTIVES" | grep -qiE 'solo web|sin nmap|no escane[a-z]* puertos|no escaneo de puertos|web[ -]?only|c[eé]ntrate en (el )?(chat|chatbot|sitio|la app|la web)|solo (el )?(chat|chatbot|sitio|la web)'; then
+    WEB_ONLY=1
+  else
+    WEB_ONLY=0
+  fi
+fi
+export AGENT_WEB_ONLY="$WEB_ONLY"
+
+if [ "$WEB_ONLY" = "1" ]; then
+  TOOLS_LINE="http, replay, httpx, katana, headers, dalfox, arjun, nuclei, jwt, trufflehog"
+  WEB_RULE="MODO WEB-APP (OBLIGATORIO Y PRIORITARIO sobre todo lo demás):
+- PROHIBIDO nmap y cualquier escaneo de puertos/infraestructura (run-tool.sh los RECHAZA).
+- PROHIBIDO fuerza bruta de directorios con wordlists y adivinar cientos de rutas a ciegas.
+- Ve DIRECTO a la aplicación: crawl (katana), lee el HTML/JS del front, reconstruye la
+  funcionalidad y PRIORIZA la principal (p.ej. un chatbot). Actúa como un pentester web
+  experto: entender la app primero, luego atacar lo que importa, en profundidad."
+else
+  TOOLS_LINE="nmap, nuclei, httpx, katana, dalfox, arjun, testssl, headers, trufflehog, jwt,
+    http   (cliente HTTP con sesión: método/cabeceras/cuerpo vía args; mantiene cookie)
+    replay (N requests en paralelo con la misma sesión, para race conditions)"
+  WEB_RULE="(modo completo: recon de infraestructura permitido)"
+fi
+
 # Playbooks: el "saber hacer" por clase de vuln que requiere criterio (no escáner).
 # Se concatenan al prompt para que el agente sepa CÓMO y CUÁNDO probarlas.
 PLAYBOOKS=""
@@ -65,13 +93,13 @@ DIRECTIVAS DEL OPERADOR (de quien autoriza la prueba; respétalas como guía, pe
 pueden ampliar el alcance: el límite duro lo impone run-tool.sh contra scope.txt):
 $DIRECTIVES
 
+$WEB_RULE
+
 CÓMO EJECUTAR HERRAMIENTAS (regla absoluta):
 - Usa EXCLUSIVAMENTE este comando para lanzar cualquier herramienta:
     bash $RUNNER <tool> <target> [args]
 - Herramientas disponibles:
-    nmap, nuclei, httpx, katana, dalfox, arjun, testssl, headers, trufflehog, jwt,
-    http   (cliente HTTP con sesión: método/cabeceras/cuerpo vía args; mantiene cookie)
-    replay (N requests en paralelo con la misma sesión, para race conditions)
+    $TOOLS_LINE
 - NO invoques binarios por tu cuenta ni uses rutas alternativas: SIEMPRE vía run-tool.sh
   (así todo queda con scope + auditoría). No uses sqlmap/garak ni exfiltración masiva.
 - run-tool.sh RECHAZARÁ cualquier target fuera de scope o herramienta no permitida:
