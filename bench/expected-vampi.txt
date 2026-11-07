@@ -1,0 +1,15 @@
+# Categorías que esperamos ver en el informe al escanear VAmPI.
+# Una regex (case-insensitive) por línea. Deliberadamente centradas en lo que
+# recon + nuclei + cabeceras SÍ puede surfacear (no en bugs de lógica que
+# requieren explotación activa). Ajústalas según madures las skills.
+#
+# Cabeceras de seguridad ausentes/mal configuradas (A05)
+cabecera|header|CSP|HSTS|X-Frame|X-Content-Type
+# Falta de cifrado en tránsito / TLS (A02)
+sin TLS|texto plano|http sin|cifrad|A02
+# Divulgación de versión/tecnología en el banner (A05/A06)
+servidor|server|versi[oó]n|divulg|fingerprint
+# Servicios/puertos y superficie expuesta
+puerto|servicio|endpoint|API
+# El informe mapea a OWASP
+OWASP

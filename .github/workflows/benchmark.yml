@@ -1,0 +1,71 @@
+name: ai-pentest-benchmark
+
+# ============================================================
+# Benchmark de calidad del agente.
+# Levanta una app deliberadamente vulnerable (VAmPI) como service
+# container, corre recon + triage contra ella y puntúa cuántas
+# categorías esperadas detectó. Da un número objetivo para comparar
+# cambios de prompts/skills. NO usa scope.txt: el objetivo es un
+# target deliberado y controlado dentro del propio runner.
+# ============================================================
+
+on:
+  workflow_dispatch:
+    inputs:
+      min_score:
+        description: "Score mínimo (%) para considerar PASS"
+        required: false
+        type: string
+        default: "50"
+
+jobs:
+  bench:
+    runs-on: [self-hosted, internal]
+    container:
+      image: docker.io/ares001/kali-linuxia:v1.3.0
+    services:
+      vampi:
+        image: erev0s/vampi:latest
+    steps:
+      - name: Checkout (harness + skills + expected)
+        uses: actions/checkout@v4
+
+      - name: Esperar a que VAmPI responda
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf "http://vampi:5000/" >/dev/null 2>&1 && { echo "VAmPI arriba"; exit 0; }
+            sleep 2
+          done
+          echo "::warning::VAmPI no respondió a tiempo; se continúa igualmente"
+
+      - name: Recon contra el objetivo vulnerable
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          nmap -sV -oN out/nmap.txt vampi &
+          nuclei -u "http://vampi:5000" \
+                 -severity info,low,medium,high,critical \
+                 -jsonl -o out/nuclei.jsonl &
+          { echo "### http://vampi:5000"; curl -skSIL --max-time 20 "http://vampi:5000" || true; } \
+            > out/headers.txt &
+          wait
+          ls -l out/
+
+      - name: Triage
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: bash triage.sh
+
+      - name: Puntuar detección vs. esperado
+        env:
+          BENCH_MIN: ${{ github.event.inputs.min_score }}
+        run: bash bench/score.sh report.md bench/expected-vampi.txt
+
+      - name: Subir informe y evidencia
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-out
+          path: |
+            report.md
+            out/

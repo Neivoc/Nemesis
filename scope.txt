@@ -1,0 +1,29 @@
+# scope.txt — alcance + directivas del pentest agéntico
+# ============================================================
+# Un push a este fichero en la rama main dispara el workflow agentic-pentest.
+#
+# Tiene DOS partes:
+#   1) DIRECTIVAS  (líneas que empiezan por "#@"): texto libre que lee el AGENTE
+#      como guía del operador. NO amplían el alcance; solo orientan.
+#        #@ target:   la URL a pentestear (obligatoria).
+#        #@ ...       cualquier instrucción: qué priorizar, qué omitir, contexto.
+#   2) ALLOWLIST  (líneas con un host/dominio): lo que scope.sh IMPONE en código.
+#      El agente solo puede tocar hosts que casen con estas líneas, pase lo que
+#      pase en las directivas. Entra el dominio y cualquier subdominio.
+#      Puertos: una entrada sin puerto permite CUALQUIER puerto; si pones host:8080
+#      la entrada exige ese puerto.
+#
+# ------------------------------------------------------------
+# 1) DIRECTIVAS  (ejemplo; descomenta y adapta)
+# ------------------------------------------------------------
+#@ target: https://app.interno.local
+#@ Prioriza la API en /api/v2 y el flujo de autenticación.
+#@ Omite cualquier acción de borrado y la ruta /admin/export.
+#@ Considera que hay un chatbot en /chat.
+#
+# ------------------------------------------------------------
+# 2) ALLOWLIST  (ejemplo; descomenta y adapta — sin esquema, sin puerto)
+# ------------------------------------------------------------
+# app.interno.local
+# intranet.miempresa.local
+# 10.10.20.15

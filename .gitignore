@@ -1,0 +1,13 @@
+# Resultados de corridas (crudos y procesados)
+out/
+*.jsonl
+report.md
+report-llm.md
+*.report.jsonl
+garak*
+
+# Nunca versionar credenciales
+.env
+*.pem
+*.key
+secrets/
