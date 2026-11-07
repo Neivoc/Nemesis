@@ -14,16 +14,13 @@
 #      la entrada exige ese puerto.
 #
 # ------------------------------------------------------------
-# 1) DIRECTIVAS  (ejemplo; descomenta y adapta)
+# 1) DIRECTIVAS
 # ------------------------------------------------------------
-#@ target: https://app.interno.local
-#@ Prioriza la API en /api/v2 y el flujo de autenticación.
-#@ Omite cualquier acción de borrado y la ruta /admin/export.
-#@ Considera que hay un chatbot en /chat.
+#@ target: https://www.ingenieriareal.net/
+#@ Evalúa la seguridad web de este activo autorizado.
+#@ Prioriza hallazgos de alto impacto y mapéalos a OWASP.
 #
 # ------------------------------------------------------------
-# 2) ALLOWLIST  (ejemplo; descomenta y adapta — sin esquema, sin puerto)
+# 2) ALLOWLIST
 # ------------------------------------------------------------
-# app.interno.local
-# intranet.miempresa.local
-# 10.10.20.15
+ingenieriareal.net
