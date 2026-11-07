@@ -1,8 +1,20 @@
 # Formato del informe
 
-El informe empieza con un resumen ejecutivo breve en prosa clara. Después cada
-hallazgo se documenta con la plantilla de abajo, uno detrás de otro, ordenados de
-mayor a menor severidad.
+El informe tiene esta estructura, en este orden:
+
+1. **Resumen ejecutivo** — un párrafo breve en prosa clara: alcance evaluado, postura
+   general de seguridad y los riesgos más importantes encontrados, sin tecnicismos.
+2. **Resumen de vulnerabilidades** — una tabla con todos los hallazgos, ordenados de
+   mayor a menor severidad, con estas columnas: Nº, Título, Severidad, OWASP. Ejemplo:
+
+   | Nº | Título | Severidad | OWASP |
+   |----|--------|-----------|-------|
+   | 1  | Inyección SQL en el parámetro id | Alta | A03:2021 / API1:2023 |
+   | 2  | Cabeceras de seguridad ausentes | Media | A05:2021 |
+
+3. **Hallazgos detallados** — cada hallazgo con la plantilla de abajo, uno detrás de
+   otro, en el MISMO orden que la tabla (de mayor a menor severidad). La numeración de
+   los hallazgos coincide con la columna Nº de la tabla.
 
 ## Reglas de redacción
 
@@ -33,6 +45,13 @@ El método HTTP y la URL exacta, y el parámetro cuando aplique. Ejemplo:
 
 GET https://app.interno.local/api/users?id=1
 Parámetro id
+
+### OWASP
+
+La categoría OWASP a la que corresponde el hallazgo: Web Top 10 2021 (Axx:2021) y/o
+API Security Top 10 2023 (APIx:2023). Ejemplo:
+
+A01:2021 Broken Access Control / API1:2023 BOLA
 
 ### Descripción
 

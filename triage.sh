@@ -46,6 +46,7 @@ FACETS=(
   "xss|xss.md|$OUT_DIR/xss.txt|"
   "jwt|jwt.md|$OUT_DIR/jwt.txt|"
   "secretos|secretos.md|$OUT_DIR/secrets.txt|"
+  "api|api-owasp.md|$OUT_DIR/params.txt|"
   "llm|llm-owasp.md|$OUT_DIR/llm.txt|"
 )
 

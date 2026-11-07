@@ -49,6 +49,17 @@ jobs:
           { echo "### http://vampi:5000"; curl -skSIL --max-time 20 "http://vampi:5000" || true; } \
             > out/headers.txt &
           wait
+          # Descubrimiento de superficie API (alimenta la faceta 'api'):
+          # crawl + sondeo de endpoints conocidos de VAmPI (object-id, versiones, debug).
+          {
+            echo "### Superficie API descubierta en http://vampi:5000"
+            katana -u "http://vampi:5000" -silent -jc 2>/dev/null || true
+            echo "### Endpoints sondeados"
+            for p in / /users/v1 /users/v1/_debug /books/v1 /users/v1/name1 \
+                     /users/v1/register /users/v1/login; do
+              echo "GET $p"; curl -s --max-time 10 "http://vampi:5000$p" || true; echo
+            done
+          } > out/params.txt 2>/dev/null || true
           ls -l out/
 
       - name: Triage

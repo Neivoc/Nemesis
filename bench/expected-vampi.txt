@@ -13,3 +13,11 @@ servidor|server|versi[oó]n|divulg|fingerprint
 puerto|servicio|endpoint|API
 # El informe mapea a OWASP
 OWASP
+# API: autorización a nivel de objeto (A01 / API1 BOLA)
+BOLA|nivel de objeto|identificador de objeto|object level|API1
+# API: inventario impropio / versiones y debug expuestos (API9)
+API9|inventario|/v1|debug|swagger|openapi
+# API: exposición excesiva de datos / BOPLA (API3)
+API3|BOPLA|exposici[oó]n (excesiva )?de datos|mass assignment
+# El informe mapea a OWASP API Security Top 10
+API Security|APIx|API1|API5

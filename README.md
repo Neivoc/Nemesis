@@ -31,7 +31,14 @@ skills/                    Capa 2 · checklists por faceta (el "cerebro")
   xss.md                   dalfox → XSS (A03)
   jwt.md                   jwt_tool → JWT (A02/A07)
   secretos.md              js-mine → secretos/endpoints en JS (A05/A02, CWE-798)
+  api-owasp.md             arjun/params → superficie API (OWASP API Top 10 2023)
   llm-owasp.md             garak → OWASP Top 10 LLM
+playbooks/                 guías ACTIVAS del agente (cómo y cuándo probar)
+  inyeccion-y-validacion.md  SQLi/NoSQLi/comandos/validación de entradas (A03)
+  logica-y-flujos.md         lógica de negocio, IDOR, autorización, flujos (A01/A04)
+  race-conditions.md         race conditions / TOCTOU (A04, CWE-362)
+  api-top10.md               OWASP API Security Top 10 2023 (BOLA, BFLA, SSRF, ...)
+  web-top10.md               OWASP Web Top 10 2021, cobertura activa punta a punta
 bench/                     benchmark de calidad
   score.sh                 puntúa detección vs. esperado
   expected-vampi.txt       categorías esperadas contra VAmPI
