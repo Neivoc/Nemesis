@@ -38,6 +38,10 @@ RUN apt-get update && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
+# Alias para nombres canónicos: el paquete deja httpx-toolkit y testssl.
+RUN ln -sf /usr/bin/httpx-toolkit /usr/local/bin/httpx && \
+    ln -sf /usr/bin/testssl /usr/local/bin/testssl.sh
+
 # --- CLI de IA: OpenCode (backend DeepSeek) ---
 RUN curl -fsSL https://opencode.ai/install | bash
 ENV PATH="/root/.opencode/bin:${PATH}"
