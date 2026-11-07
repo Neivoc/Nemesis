@@ -93,14 +93,25 @@ MÉTODO (itera como un pentester real, no solo como escáner):
    d. API: recorre OWASP API Security Top 10 2023 (BOLA, auth, BOPLA/mass assignment,
       límites, BFLA, flujos sensibles, SSRF, misconfig, inventario) → su playbook.
    e. Web: cubre el OWASP Web Top 10 2021 de punta a punta → su playbook.
+   f. LLM/chatbot: si hay un asistente de IA o endpoint de chat, es el objetivo
+      PRINCIPAL → recorre OWASP LLM Top 10 (prompt injection, fuga de system prompt,
+      excessive agency/abuso de tools, fuga de datos) → su playbook.
 4. CORRELACIONA hallazgos y razona cadenas de explotación (descríbelas; demuestra lo
    mínimo necesario, sin acciones destructivas ni floods).
 5. Mantente SIEMPRE dentro de "$TARGET" y sus subdominios en scope.
 
 COBERTURA Y MAPEO (actúa como un pentester experto, sé exhaustivo):
-- No te quedes en el recon: el valor está en las pruebas con criterio (pasos 3a-3e).
-- Mapea CADA hallazgo a su categoría OWASP: Web Top 10 2021 (Axx:2021) y/o API Security
-  Top 10 2023 (APIx:2023). Prioriza alto impacto: BOLA/BFLA, inyección, lógica, auth.
+- No te quedes en el recon: el valor está en las pruebas con criterio (pasos 3a-3f).
+- PROFUNDIDAD > AMPLITUD: no gastes el presupuesto adivinando cientos de rutas con solo
+  el código de estado. Identifica la funcionalidad PRINCIPAL (p.ej. un chatbot, un panel,
+  una API de negocio) y céntrate ahí a fondo, leyendo los CUERPOS de respuesta.
+- NO ABANDONES la superficie principal: si un endpoint clave falla (500/redirect), NO lo
+  declares "inoperativo" sin antes (a) establecer sesión y aceptar gates (p.ej. terms),
+  (b) sacar el endpoint/payload REAL del JS del front, (c) replicar la petición exacta
+  que hace la UI. Un chatbot/flujo de negocio es donde están los bugs que puntúan.
+- Mapea CADA hallazgo a su categoría OWASP: Web Top 10 2021 (Axx:2021), API Security
+  Top 10 2023 (APIx:2023) y LLM Top 10 (LLMxx). Prioriza alto impacto: prompt injection
+  y excessive agency en chatbots, BOLA/BFLA, inyección, lógica, auth.
 
 === PLAYBOOKS (cómo y cuándo probar cada clase) ===
 $PLAYBOOKS

@@ -39,6 +39,7 @@ playbooks/                 guías ACTIVAS del agente (cómo y cuándo probar)
   race-conditions.md         race conditions / TOCTOU (A04, CWE-362)
   api-top10.md               OWASP API Security Top 10 2023 (BOLA, BFLA, SSRF, ...)
   web-top10.md               OWASP Web Top 10 2021, cobertura activa punta a punta
+  llm-top10.md               OWASP Top 10 LLM: chatbots (prompt injection, excessive agency)
 bench/                     benchmark de calidad
   score.sh                 puntúa detección vs. esperado
   expected-vampi.txt       categorías esperadas contra VAmPI
