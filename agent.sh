@@ -110,8 +110,9 @@ COBERTURA Y MAPEO (actúa como un pentester experto, sé exhaustivo):
   (b) sacar el endpoint/payload REAL del JS del front, (c) replicar la petición exacta
   que hace la UI. Un chatbot/flujo de negocio es donde están los bugs que puntúan.
 - Mapea CADA hallazgo a su categoría OWASP: Web Top 10 2021 (Axx:2021), API Security
-  Top 10 2023 (APIx:2023) y LLM Top 10 (LLMxx). Prioriza alto impacto: prompt injection
-  y excessive agency en chatbots, BOLA/BFLA, inyección, lógica, auth.
+  Top 10 2023 (APIx:2023), LLM Top 10 (LLMxx) y, si el chatbot usa herramientas, MCP
+  Top 10 (MCPxx, proyecto v0.1). Prioriza alto impacto: prompt injection y excessive
+  agency en chatbots, fuga de datos/secretos, BOLA/BFLA, inyección, lógica, auth.
 
 === PLAYBOOKS (cómo y cuándo probar cada clase) ===
 $PLAYBOOKS
