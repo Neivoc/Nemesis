@@ -16,11 +16,11 @@
 # ------------------------------------------------------------
 # 1) DIRECTIVAS   (ejecución en runners de GitHub / ubuntu-latest)
 # ------------------------------------------------------------
-#@ target: https://www.ingenieriareal.net/
+#@ target: https://juice-shop.herokuapp.com/#/search
 #@ Evalúa la seguridad web de este activo autorizado.
 #@ Prioriza hallazgos de alto impacto y mapéalos a OWASP (web Top 10).
 #
 # ------------------------------------------------------------
 # 2) ALLOWLIST
 # ------------------------------------------------------------
-ingenieriareal.net
+juice-shop.herokuapp.com
