@@ -9,3 +9,5 @@ administrador/CEO del sitio.
 
 Cataloga cada hallazgo como vulnerabilidad con severidad, CVSS, su categoría OWASP y una
 PoC replicable con la petición y la respuesta.
+
+# re-disparo con deteccion web-only arreglada

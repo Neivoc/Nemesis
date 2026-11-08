@@ -43,7 +43,7 @@ DIRECTIVES="${DIRECTIVES:-(ninguna)}"
 # regla DURA (run-tool.sh bloquea nmap/testssl) y no mera guía blanda.
 WEB_ONLY="${AGENT_WEB_ONLY:-}"
 if [ -z "$WEB_ONLY" ]; then
-  if printf '%s' "$DIRECTIVES" | grep -qiE 'solo web|sin nmap|no escane[a-z]* puertos|no escaneo de puertos|web[ -]?only|c[eé]ntrate en (el )?(chat|chatbot|sitio|la app|la web)|solo (el )?(chat|chatbot|sitio|la web)'; then
+  if printf '%s' "$DIRECTIVES" | grep -qiE 'solo web|web[ -]?only|(no|sin|nada de)[^.]*(nmap|escane|puertos|tls)|c[eé]ntrate en (el )?(chat|chatbot|sitio|la app|la web)|solo (de )?(la )?(aplicaci[oó]n|app|web|sitio|chat)'; then
     WEB_ONLY=1
   else
     WEB_ONLY=0
