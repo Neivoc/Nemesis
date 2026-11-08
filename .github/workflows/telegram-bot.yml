@@ -1,29 +1,26 @@
 name: telegram-bot
 
 # ============================================================
-# Bot de Telegram SIN servidor: un workflow que corre por cron y hace de "oído".
-# Lee los mensajes del bot con getUpdates y, si vienen de TU chat autorizado y
-# traen una URL, reescribe scope.txt y hace push -> eso dispara agentic-pentest.
-# El informe vuelve a Telegram desde el propio agentic-pentest (paso final).
+# Bot de Telegram SIN servidor: un workflow por cron que hace de "oído".
+# Lee mensajes y pulsaciones de botones con getUpdates y, si vienen de TU chat
+# autorizado, actúa: menú, historial, estado, reenviar informe y DISPARAR el
+# pentest (reescribe scope.txt y pushea -> dispara agentic-pentest).
 #
-# TODO en la nube: ni servidor ni webhook ni nada local.
+# TODO en la nube: ni servidor ni webhook. Latencia = el intervalo del cron.
 #
-# Secrets necesarios:
-#   TELEGRAM_BOT_TOKEN  -> token del bot (de @BotFather)
-#   TELEGRAM_CHAT_ID    -> TU chat id (allowlist: solo este chat puede disparar)
-#   REPO_PAT            -> PAT con permiso 'contents: write' para pushear scope.txt
-#                         (un push con GITHUB_TOKEN NO dispararía el otro workflow).
+# Secrets:
+#   TELEGRAM_BOT_TOKEN  -> token del bot (@BotFather)
+#   TELEGRAM_CHAT_ID    -> TU chat id (allowlist: solo este chat manda)
+#   REPO_PAT            -> PAT con 'contents: write' para pushear scope.txt
 #
-# SEGURIDAD: el único control de quién puede lanzar un pentest es el allowlist por
-# chat_id. Cualquier mensaje de otro chat se ignora (pero se marca como leído).
+# SEGURIDAD: el único control de quién dispara es el allowlist por chat_id.
 # ============================================================
 
 on:
   schedule:
-    - cron: '*/5 * * * *'   # cada 5 min (mínimo de GitHub; puede retrasarse con carga)
+    - cron: '*/5 * * * *'   # cada 5 min (mínimo de GitHub; puede retrasarse)
   workflow_dispatch: {}
 
-# Evita que dos pollers corran a la vez y procesen el mismo mensaje dos veces.
 concurrency:
   group: telegram-bot
   cancel-in-progress: false
@@ -41,104 +38,173 @@ jobs:
         with:
           token: ${{ secrets.REPO_PAT }}
 
-      - name: Procesar mensajes de Telegram
+      - name: Procesar Telegram
         env:
           TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SERVER: ${{ github.server_url }}
         run: |
           set -uo pipefail
           if [ -z "${TG_TOKEN:-}" ] || [ -z "${TG_CHAT:-}" ]; then
             echo "Faltan TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID; nada que hacer."; exit 0
           fi
           API="https://api.telegram.org/bot${TG_TOKEN}"
+          HIST="telegram/history.tsv"
 
+          # ---------- helpers ----------
           send() {  # send <texto>
             curl -s --max-time 30 "${API}/sendMessage" \
               --data-urlencode "chat_id=${TG_CHAT}" \
               --data-urlencode "text=$1" \
               --data-urlencode "disable_web_page_preview=true" >/dev/null || true
           }
+          send_kb() {  # send_kb <texto> <reply_markup_json>
+            curl -s --max-time 30 "${API}/sendMessage" \
+              --data-urlencode "chat_id=${TG_CHAT}" \
+              --data-urlencode "text=$1" \
+              --data-urlencode "reply_markup=$2" \
+              --data-urlencode "disable_web_page_preview=true" >/dev/null || true
+          }
+          answer_cb() {  # answer_cb <callback_query_id>
+            curl -s --max-time 15 "${API}/answerCallbackQuery" \
+              --data-urlencode "callback_query_id=$1" >/dev/null || true
+          }
 
-          # 1) Leer mensajes pendientes.
-          curl -s --max-time 30 "${API}/getUpdates?timeout=0" -o updates.json || { echo "getUpdates falló"; exit 0; }
-          if [ "$(jq -r '.ok' updates.json)" != "true" ]; then
-            echo "Respuesta no OK de Telegram:"; cat updates.json; exit 0
-          fi
+          MENU_KB='{"inline_keyboard":[[{"text":"🚀 Nuevo pentest","callback_data":"new"}],[{"text":"📜 Historial","callback_data":"history"},{"text":"📊 Estado","callback_data":"status"},{"text":"📄 Último informe","callback_data":"last"}]]}'
 
-          # --- DIAGNÓSTICO (seguro: no imprime el token ni el texto de los mensajes) ---
-          echo "DBG updates totales: $(jq -r '.result | length' updates.json)"
-          echo "DBG chat_ids vistos: $(jq -r '[.result[].message.chat.id] | @csv' updates.json 2>/dev/null)"
-          echo "DBG chat esperado (TELEGRAM_CHAT_ID): ${TG_CHAT}"
-          echo "DBG webhook: $(curl -s --max-time 15 "${API}/getWebhookInfo" | jq -r '.result.url // "(ninguno)"')"
-          # -----------------------------------------------------------------------------
+          set_commands() {
+            curl -s --max-time 15 "${API}/setMyCommands" -H 'Content-Type: application/json' \
+              -d '{"commands":[{"command":"menu","description":"Menú principal"},{"command":"scan","description":"Lanzar pentest (incluye la URL)"},{"command":"history","description":"Historial de targets"},{"command":"status","description":"Estado de las corridas"},{"command":"last","description":"Reenviar el último informe"},{"command":"help","description":"Ayuda"}]}' >/dev/null || true
+          }
 
-          # 2) ACK inmediato: confirmamos TODOS los updates (incluidos los de otros chats)
-          #    para no reprocesarlos. Se hace ANTES de actuar: preferimos perder un mensaje
-          #    a lanzar un escaneo duplicado.
-          MAXID="$(jq -r '[.result[].update_id] | max // empty' updates.json)"
-          if [ -n "$MAXID" ]; then
-            curl -s --max-time 30 "${API}/getUpdates?offset=$((MAXID+1))&timeout=0" >/dev/null || true
-          fi
+          show_menu() {
+            set_commands
+            send_kb "$(printf '🛡️ Pentest agéntico — menú\nElige una opción, o escríbeme el encargo en texto con la URL del objetivo para lanzar un pentest.')" "$MENU_KB"
+          }
 
-          # 3) Quedarnos solo con mensajes de TEXTO de NUESTRO chat (allowlist por chat_id).
-          jq -r --arg chat "$TG_CHAT" \
-            '.result[] | select((.message.chat.id|tostring) == $chat) | select(.message.text != null)
-             | "\(.message.message_id)\t\(.message.text)"' updates.json > mine.tsv || true
+          show_help() {
+            send "$(printf '🤖 Cómo usarme:\n\n• Lanzar pentest: escríbeme el encargo en texto plano CON la URL, por ejemplo:\n  "Pentest web a http://1.2.3.4/ — solo la app, sin nmap ni TLS, enfócate en alto impacto."\n  (o /scan <encargo>)\n\n• /menu — menú con botones\n• /history — targets que ya escaneaste\n• /status — estado de las últimas corridas\n• /last — reenviar el último informe\n\nAl terminar cada pentest te mando el informe aquí. Nota: no soy instantáneo (reviso cada pocos minutos).')"
+          }
 
-          if [ ! -s mine.tsv ]; then
-            echo "No hay mensajes nuevos de tu chat."; exit 0
-          fi
-          echo "Mensajes de tu chat:"; cut -f1 mine.tsv | tr '\n' ' '; echo
-
-          # 4) Procesar comandos simples (/help, /status) y recoger el ÚLTIMO brief con URL.
-          BRIEF=""; MSGID=""
-          while IFS=$'\t' read -r mid text; do
-            low="$(printf '%s' "$text" | tr '[:upper:]' '[:lower:]')"
-            case "$low" in
-              /start*|/help*)
-                send "$(printf '🤖 Bot de pentest agéntico.\nEnvíame el encargo en texto plano INCLUYENDO la URL del objetivo, por ejemplo:\n\nHaz un pentest web a http://1.2.3.4/ — solo la app, sin nmap ni TLS. Enfócate en vulns de alto impacto.\n\nCuando termine te mando el informe aquí.\nComandos: /status (últimas corridas), /help.')"
-                continue ;;
-              /status*)
-                OUT="$(gh run list --repo "$REPO" --workflow agentic-pentest.yml --limit 3 \
-                        --json status,conclusion,displayTitle \
-                        -q '.[] | "• \(.status)/\(.conclusion // "-") — \(.displayTitle)"' 2>/dev/null || true)"
-                [ -z "$OUT" ] && OUT="(sin datos)"
-                send "$(printf '📊 Últimas corridas:\n%s' "$OUT")"
-                continue ;;
-            esac
-            # ¿Trae una URL http/https? -> es un encargo de pentest.
-            if printf '%s' "$text" | grep -qiE 'https?://[^[:space:]]+'; then
-              BRIEF="$text"; MSGID="$mid"
+          show_history() {
+            if [ -s "$HIST" ]; then
+              OUT="$(tail -n 12 "$HIST" | tac | awk -F'\t' '{printf "• %s — %s\n",$1,$2}')"
             else
-              send "No veo una URL en tu mensaje. Incluye el http(s)://objetivo o usa /help."
+              OUT="(aún no hay historial)"
             fi
-          done < mine.tsv
+            send "$(printf '📜 Últimos targets:\n%s' "$OUT")"
+          }
 
-          [ -z "$BRIEF" ] && { echo "Sin brief con URL; fin."; exit 0; }
+          show_status() {
+            OUT="$(gh run list --repo "$REPO" --workflow agentic-pentest.yml --limit 5 \
+                    --json status,conclusion,displayTitle \
+                    -q '.[] | "• \(.status)/\(.conclusion // "-") — \(.displayTitle)"' 2>/dev/null || true)"
+            [ -z "$OUT" ] && OUT="(sin datos)"
+            send "$(printf '📊 Últimas corridas:\n%s' "$OUT")"
+          }
 
-          # 5) Escribir scope.txt con tu encargo tal cual, validar y pushear (dispara el pentest).
-          {
-            printf '%s\n' "$BRIEF"
-            printf '\n# disparado desde Telegram (msg %s, %s)\n' "$MSGID" "$(date -u +%FT%TZ)"
-          } > scope.txt
+          send_last_report() {
+            send "⏳ Buscando el último informe..."
+            RID="$(gh run list --repo "$REPO" --workflow agentic-pentest.yml --limit 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
+            if [ -z "$RID" ]; then send "No encuentro corridas previas."; return; fi
+            rm -rf dl; mkdir -p dl
+            if gh run download "$RID" --repo "$REPO" --dir dl >/dev/null 2>&1; then
+              RF="$(find dl -name 'report.md' | head -1)"
+              if [ -n "$RF" ] && [ -s "$RF" ]; then
+                curl -s --max-time 120 "${API}/sendDocument" \
+                  -F "chat_id=${TG_CHAT}" \
+                  -F "caption=Último informe" \
+                  -F "document=@${RF};type=text/markdown;filename=report.md" >/dev/null || send "No pude enviar el informe."
+              else
+                send "La última corrida no tiene report.md (quizá falló)."
+              fi
+            else
+              send "No pude descargar el artefacto de la última corrida."
+            fi
+          }
 
-          TARGET="$(bash scope.sh target || true)"
-          if [ -z "$TARGET" ] || ! bash scope.sh check "$TARGET" >/dev/null 2>&1; then
-            send "❌ No pude determinar un target válido de tu mensaje. Asegúrate de incluir la URL del objetivo."
-            git checkout -- scope.txt 2>/dev/null || true
-            exit 0
-          fi
+          launch_scan() {  # launch_scan <brief> <src_id>
+            local BRIEF="$1" SRC="$2" TARGET
+            {
+              printf '%s\n' "$BRIEF"
+              printf '\n# disparado desde Telegram (%s, %s)\n' "$SRC" "$(date -u +%FT%TZ)"
+            } > scope.txt
+            TARGET="$(bash scope.sh target || true)"
+            if [ -z "$TARGET" ] || ! bash scope.sh check "$TARGET" >/dev/null 2>&1; then
+              send "❌ No veo un target válido. Incluye la URL del objetivo (http://...)."
+              git checkout -- scope.txt 2>/dev/null || true
+              return
+            fi
+            mkdir -p telegram
+            printf '%s\t%s\n' "$(date -u +%FT%TZ)" "$TARGET" >> "$HIST"
+            git config user.name "telegram-bot"
+            git config user.email "bot@users.noreply.github.com"
+            git add scope.txt "$HIST"
+            git commit -q -m "scope: encargo desde Telegram -> $TARGET" || { echo "sin cambios"; return; }
+            if git push -q origin HEAD:main; then
+              send "$(printf '🚀 Lanzando pentest contra %s\nTe mando el informe aquí al terminar (unos minutos).' "$TARGET")"
+            else
+              send "❌ No pude disparar el pentest (fallo al pushear). Revisa REPO_PAT."
+            fi
+          }
+          # ---------- fin helpers ----------
 
-          git config user.name "telegram-bot"
-          git config user.email "bot@users.noreply.github.com"
-          git add scope.txt
-          git commit -q -m "scope: encargo desde Telegram -> $TARGET" || { echo "sin cambios"; exit 0; }
-          if git push -q origin HEAD:main; then
-            send "🚀 Lanzando pentest contra ${TARGET}. Te envío el informe aquí al terminar (unos minutos)."
-            echo "Push OK, pentest disparado."
-          else
-            send "❌ No pude disparar el pentest (fallo al pushear). Revisa el secret REPO_PAT."
-          fi
+          # 1) Leer updates.
+          curl -s --max-time 30 "${API}/getUpdates?timeout=0" -o updates.json || { echo "getUpdates falló"; exit 0; }
+          [ "$(jq -r '.ok' updates.json)" = "true" ] || { echo "Telegram no OK:"; cat updates.json; exit 0; }
+          echo "DBG updates: $(jq -r '.result | length' updates.json)  chat_esperado: ${TG_CHAT}"
+
+          # 2) ACK inmediato de TODO (evita reprocesar / escaneos duplicados).
+          MAXID="$(jq -r '[.result[].update_id] | max // empty' updates.json)"
+          [ -n "$MAXID" ] && curl -s --max-time 30 "${API}/getUpdates?offset=$((MAXID+1))&timeout=0" >/dev/null || true
+
+          # 3) Normalizar eventos (mensajes y botones) SOLO de nuestro chat.
+          jq -r --arg chat "$TG_CHAT" '
+            .result[]
+            | ( .message // .callback_query.message ) as $m
+            | select($m != null) | select(($m.chat.id|tostring) == $chat)
+            | if .message and (.message.text != null) then "msg\t\(.message.message_id)\t\(.message.text)"
+              elif .callback_query then "cb\t\(.callback_query.id)\t\(.callback_query.data // "")"
+              else empty end
+          ' updates.json > events.tsv || true
+
+          if [ ! -s events.tsv ]; then echo "Sin eventos de tu chat."; exit 0; fi
+          echo "Eventos: $(wc -l < events.tsv)"
+
+          # 4) Procesar. Los botones responden al instante; para lanzar escaneo nos quedamos
+          #    con el ÚLTIMO mensaje que traiga URL (evita múltiples escaneos de un backlog).
+          LAUNCH_BRIEF=""; LAUNCH_SRC=""
+          while IFS=$'\t' read -r kind idf payload; do
+            [ -z "${kind:-}" ] && continue
+            if [ "$kind" = "cb" ]; then
+              answer_cb "$idf"
+              case "$payload" in
+                new)     send "✍️ Envíame el objetivo: la URL y qué quieres (p.ej. 'solo la app web, alto impacto')." ;;
+                history) show_history ;;
+                status)  show_status ;;
+                last)    send_last_report ;;
+                *)       show_menu ;;
+              esac
+              continue
+            fi
+            # kind = msg
+            low="$(printf '%s' "$payload" | tr '[:upper:]' '[:lower:]')"
+            case "$low" in
+              /start*|/menu*) show_menu; continue ;;
+              /help*)         show_help; continue ;;
+              /status*)       show_status; continue ;;
+              /history*)      show_history; continue ;;
+              /last*)         send_last_report; continue ;;
+            esac
+            text="$payload"
+            case "$low" in /scan*) text="${payload#/scan}"; text="${text#/Scan}"; text="${text# }" ;; esac
+            if printf '%s' "$text" | grep -qiE 'https?://[^[:space:]]+'; then
+              LAUNCH_BRIEF="$text"; LAUNCH_SRC="msg ${idf}"
+            else
+              send "No veo una URL en tu mensaje. Incluye el http(s)://objetivo, o usa /menu."
+            fi
+          done < events.tsv
+
+          [ -n "$LAUNCH_BRIEF" ] && launch_scan "$LAUNCH_BRIEF" "$LAUNCH_SRC"
+          echo "Fin."
