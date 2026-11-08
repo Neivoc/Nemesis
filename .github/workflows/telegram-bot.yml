@@ -1,0 +1,137 @@
+name: telegram-bot
+
+# ============================================================
+# Bot de Telegram SIN servidor: un workflow que corre por cron y hace de "oído".
+# Lee los mensajes del bot con getUpdates y, si vienen de TU chat autorizado y
+# traen una URL, reescribe scope.txt y hace push -> eso dispara agentic-pentest.
+# El informe vuelve a Telegram desde el propio agentic-pentest (paso final).
+#
+# TODO en la nube: ni servidor ni webhook ni nada local.
+#
+# Secrets necesarios:
+#   TELEGRAM_BOT_TOKEN  -> token del bot (de @BotFather)
+#   TELEGRAM_CHAT_ID    -> TU chat id (allowlist: solo este chat puede disparar)
+#   REPO_PAT            -> PAT con permiso 'contents: write' para pushear scope.txt
+#                         (un push con GITHUB_TOKEN NO dispararía el otro workflow).
+#
+# SEGURIDAD: el único control de quién puede lanzar un pentest es el allowlist por
+# chat_id. Cualquier mensaje de otro chat se ignora (pero se marca como leído).
+# ============================================================
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'   # cada 5 min (mínimo de GitHub; puede retrasarse con carga)
+  workflow_dispatch: {}
+
+# Evita que dos pollers corran a la vez y procesen el mismo mensaje dos veces.
+concurrency:
+  group: telegram-bot
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (con PAT para poder pushear scope.txt)
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.REPO_PAT }}
+
+      - name: Procesar mensajes de Telegram
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+        run: |
+          set -uo pipefail
+          if [ -z "${TG_TOKEN:-}" ] || [ -z "${TG_CHAT:-}" ]; then
+            echo "Faltan TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID; nada que hacer."; exit 0
+          fi
+          API="https://api.telegram.org/bot${TG_TOKEN}"
+
+          send() {  # send <texto>
+            curl -s --max-time 30 "${API}/sendMessage" \
+              --data-urlencode "chat_id=${TG_CHAT}" \
+              --data-urlencode "text=$1" \
+              --data-urlencode "disable_web_page_preview=true" >/dev/null || true
+          }
+
+          # 1) Leer mensajes pendientes.
+          curl -s --max-time 30 "${API}/getUpdates?timeout=0" -o updates.json || { echo "getUpdates falló"; exit 0; }
+          if [ "$(jq -r '.ok' updates.json)" != "true" ]; then
+            echo "Respuesta no OK de Telegram:"; cat updates.json; exit 0
+          fi
+
+          # 2) ACK inmediato: confirmamos TODOS los updates (incluidos los de otros chats)
+          #    para no reprocesarlos. Se hace ANTES de actuar: preferimos perder un mensaje
+          #    a lanzar un escaneo duplicado.
+          MAXID="$(jq -r '[.result[].update_id] | max // empty' updates.json)"
+          if [ -n "$MAXID" ]; then
+            curl -s --max-time 30 "${API}/getUpdates?offset=$((MAXID+1))&timeout=0" >/dev/null || true
+          fi
+
+          # 3) Quedarnos solo con mensajes de TEXTO de NUESTRO chat (allowlist por chat_id).
+          jq -r --arg chat "$TG_CHAT" \
+            '.result[] | select((.message.chat.id|tostring) == $chat) | select(.message.text != null)
+             | "\(.message.message_id)\t\(.message.text)"' updates.json > mine.tsv || true
+
+          if [ ! -s mine.tsv ]; then
+            echo "No hay mensajes nuevos de tu chat."; exit 0
+          fi
+          echo "Mensajes de tu chat:"; cut -f1 mine.tsv | tr '\n' ' '; echo
+
+          # 4) Procesar comandos simples (/help, /status) y recoger el ÚLTIMO brief con URL.
+          BRIEF=""; MSGID=""
+          while IFS=$'\t' read -r mid text; do
+            low="$(printf '%s' "$text" | tr '[:upper:]' '[:lower:]')"
+            case "$low" in
+              /start*|/help*)
+                send "$(printf '🤖 Bot de pentest agéntico.\nEnvíame el encargo en texto plano INCLUYENDO la URL del objetivo, por ejemplo:\n\nHaz un pentest web a http://1.2.3.4/ — solo la app, sin nmap ni TLS. Enfócate en vulns de alto impacto.\n\nCuando termine te mando el informe aquí.\nComandos: /status (últimas corridas), /help.')"
+                continue ;;
+              /status*)
+                OUT="$(gh run list --repo "$REPO" --workflow agentic-pentest.yml --limit 3 \
+                        --json status,conclusion,displayTitle \
+                        -q '.[] | "• \(.status)/\(.conclusion // "-") — \(.displayTitle)"' 2>/dev/null || true)"
+                [ -z "$OUT" ] && OUT="(sin datos)"
+                send "$(printf '📊 Últimas corridas:\n%s' "$OUT")"
+                continue ;;
+            esac
+            # ¿Trae una URL http/https? -> es un encargo de pentest.
+            if printf '%s' "$text" | grep -qiE 'https?://[^[:space:]]+'; then
+              BRIEF="$text"; MSGID="$mid"
+            else
+              send "No veo una URL en tu mensaje. Incluye el http(s)://objetivo o usa /help."
+            fi
+          done < mine.tsv
+
+          [ -z "$BRIEF" ] && { echo "Sin brief con URL; fin."; exit 0; }
+
+          # 5) Escribir scope.txt con tu encargo tal cual, validar y pushear (dispara el pentest).
+          {
+            printf '%s\n' "$BRIEF"
+            printf '\n# disparado desde Telegram (msg %s, %s)\n' "$MSGID" "$(date -u +%FT%TZ)"
+          } > scope.txt
+
+          TARGET="$(bash scope.sh target || true)"
+          if [ -z "$TARGET" ] || ! bash scope.sh check "$TARGET" >/dev/null 2>&1; then
+            send "❌ No pude determinar un target válido de tu mensaje. Asegúrate de incluir la URL del objetivo."
+            git checkout -- scope.txt 2>/dev/null || true
+            exit 0
+          fi
+
+          git config user.name "telegram-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add scope.txt
+          git commit -q -m "scope: encargo desde Telegram -> $TARGET" || { echo "sin cambios"; exit 0; }
+          if git push -q origin HEAD:main; then
+            send "🚀 Lanzando pentest contra ${TARGET}. Te envío el informe aquí al terminar (unos minutos)."
+            echo "Push OK, pentest disparado."
+          else
+            send "❌ No pude disparar el pentest (fallo al pushear). Revisa el secret REPO_PAT."
+          fi
