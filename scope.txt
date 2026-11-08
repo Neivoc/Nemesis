@@ -18,3 +18,5 @@ el CEO quede baneado de su propia web). Prioriza:
 
 Cataloga cada hallazgo como vulnerabilidad con severidad, CVSS, categoría OWASP
 (Axx:2021 / APIx:2023) y PoC replicable con la petición y la respuesta.
+
+# corrida: target HaWa Corp (fix de scope aplicado)
