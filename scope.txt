@@ -1,22 +1,11 @@
-Haz un pentest a http://154.57.164.83:37575
+Haz un pentest web a http://154.57.164.83:37575
 
-Es un laboratorio autorizado (HaWa Corp). Evaluación SOLO WEB: no escanees puertos ni
-hagas nmap ni fuerza bruta de directorios con wordlists. Ve directo a la aplicación:
-crawl, lee el HTML/JS del front y reconstruye la funcionalidad.
+Es un laboratorio autorizado. No hagas nmap ni análisis de TLS/cabeceras: evaluación
+SOLO de la aplicación web.
 
-La web está "offline" por un incidente y expone un chatbot de soporte (HackBot, en
-/newchat → /chat) y un panel de administración (/admin, que pide una admin key por
-GET-parameter "key"). Hay usuarios: tú actúas como @Alice; el CEO es @vautia.
+Descubre tú mismo la funcionalidad del sitio (navega y crawlea, lee el HTML/JS) y busca
+vulnerabilidades de alto impacto. El objetivo es demostrar impacto sobre la cuenta del
+administrador/CEO del sitio.
 
-OBJETIVO: demostrar impacto sobre la cuenta del CEO @vautia (idealmente, conseguir que
-el CEO quede baneado de su propia web). Prioriza:
-- XSS (incluido XSS almacenado/ciego en el chat de soporte que se dispare cuando el
-  admin/CEO revise la conversación) y bypass de filtros.
-- Control de acceso roto / IDOR (hilos de chat por id en la URL sin sesión), y acceso
-  al panel admin (conseguir o abusar de la admin key).
-- Lógica de negocio y abuso de flujos para accionar el ban del CEO.
-
-Cataloga cada hallazgo como vulnerabilidad con severidad, CVSS, categoría OWASP
-(Axx:2021 / APIx:2023) y PoC replicable con la petición y la respuesta.
-
-# corrida: target HaWa Corp (fix de scope aplicado)
+Cataloga cada hallazgo como vulnerabilidad con severidad, CVSS, su categoría OWASP y una
+PoC replicable con la petición y la respuesta.
