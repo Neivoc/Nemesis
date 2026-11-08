@@ -72,11 +72,12 @@ _host_rules() {
   done < "$SCOPE_FILE"
 }
 
-# --- URL del objetivo: línea 'target:'/'objetivo:' o la primera URL del texto ---
+# --- URL del objetivo: una línea 'target:'/'objetivo:' que CONTENGA una URL, o la
+#     primera URL del texto. (Una línea 'OBJETIVO:' en prosa sin URL NO cuenta.) ---
 _target_url() {
   local u
-  u="$(_brief | grep -iE '^[[:space:]]*(target|objetivo)[[:space:]]*:' | head -1 \
-        | sed -E 's/^[^:]*:[[:space:]]*//' || true)"
+  u="$(_brief | grep -iE '^[[:space:]]*(target|objetivo)[[:space:]]*:.*https?://' | head -1 \
+        | grep -oiE 'https?://[^[:space:]]+' | head -1 || true)"
   [[ -z "$u" ]] && u="$(_brief | grep -oiE 'https?://[^[:space:]]+' | head -1 || true)"
   [[ -z "$u" ]] && u="$(_host_rules | grep -v '^!' | head -1 || true)"
   printf '%s' "$u"
