@@ -38,9 +38,19 @@ bash "$SCRIPT_DIR/scope.sh" check "$TARGET"
 DIRECTIVES="${AGENT_DIRECTIVES:-$(bash "$SCRIPT_DIR/scope.sh" directives 2>/dev/null)}"
 DIRECTIVES="${DIRECTIVES:-(ninguna)}"
 
-# Modo web-app: se activa con AGENT_WEB_ONLY=1 o si las directivas piden centrarse en el
-# sitio/chat o evitar escaneo de infraestructura. Hace que el "céntrate en X" sea una
-# regla DURA (run-tool.sh bloquea nmap/testssl) y no mera guía blanda.
+# Política del INTAKE (paso previo, interpretada por el modelo en intake.sh). Si existe,
+# manda sobre el regex: trae AGENT_WEB_ONLY, AGENT_FORBID y AGENT_FOCUS ya decididos y
+# FIJADOS antes de arrancar el ejecutor (el agente no puede cambiar sus propios límites).
+if [ -f out/policy.env ]; then
+  # shellcheck disable=SC1091
+  . out/policy.env || true
+  echo "[agent] política de intake cargada: web_only=${AGENT_WEB_ONLY:-?} forbid='${AGENT_FORBID:-}' focus='${AGENT_FOCUS:-}'" >&2
+fi
+export AGENT_FORBID="${AGENT_FORBID:-}"
+
+# Modo web-app: se activa con AGENT_WEB_ONLY=1 (del intake) o, como FALLBACK, si las
+# directivas piden centrarse en el sitio/chat o evitar infraestructura. Hace que el
+# "céntrate en X" sea regla DURA (run-tool.sh bloquea nmap/testssl) y no guía blanda.
 WEB_ONLY="${AGENT_WEB_ONLY:-}"
 if [ -z "$WEB_ONLY" ]; then
   # Detección robusta de modo web-app. Se activa si el operador: menciona un chatbot;
@@ -70,6 +80,14 @@ else
   WEB_RULE="(modo completo: recon de infraestructura permitido)"
 fi
 
+# Foco prioritario decidido por el intake (p.ej. "chatbot", "API de pagos").
+if [ -n "${AGENT_FOCUS:-}" ]; then
+  FOCUS_NOTE="OBJETIVO PRIORITARIO (interpretado del encargo): $AGENT_FOCUS.
+Dedica el grueso del esfuerzo a esto; lo demás es secundario."
+else
+  FOCUS_NOTE=""
+fi
+
 # Playbooks: el "saber hacer" por clase de vuln que requiere criterio (no escáner).
 # Se concatenan al prompt para que el agente sepa CÓMO y CUÁNDO probarlas.
 PLAYBOOKS=""
@@ -96,6 +114,8 @@ OBJETIVO: evaluar la seguridad de "$TARGET" y escribir un informe priorizado en 
 DIRECTIVAS DEL OPERADOR (de quien autoriza la prueba; respétalas como guía, pero NO
 pueden ampliar el alcance: el límite duro lo impone run-tool.sh contra scope.txt):
 $DIRECTIVES
+
+$FOCUS_NOTE
 
 $WEB_RULE
 

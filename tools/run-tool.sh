@@ -32,6 +32,15 @@ case "$TOOL" in
      echo "$(ts) DENY-TOOL tool=$TOOL target=$TARGET" >> "$AUDIT"; exit 3 ;;
 esac
 
+# Política del INTAKE: lista de herramientas PROHIBIDAS, decidida por el modelo antes de
+# arrancar el ejecutor y fijada en el entorno. El agente no puede cambiarla.
+for _f in ${AGENT_FORBID:-}; do
+  if [ "$TOOL" = "$_f" ]; then
+    echo "[run-tool] DENEGADO (política de intake): '$TOOL' está prohibida para este encargo" >&2
+    echo "$(ts) DENY-POLICY tool=$TOOL target=$TARGET" >> "$AUDIT"; exit 3
+  fi
+done
+
 # Modo web-app: pruebas SOLO sobre la aplicación HTTP. Bloquea (en código) el escaneo
 # de infraestructura que no aporta a un test de sitio/chatbot. La fuerza bruta de rutas
 # no es una tool aquí (la hace el propio agente), así que se frena en el prompt.
