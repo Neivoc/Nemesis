@@ -153,6 +153,21 @@ COBERTURA Y MAPEO (actúa como un pentester experto, sé exhaustivo):
 === PLAYBOOKS (cómo y cuándo probar cada clase) ===
 $PLAYBOOKS
 
+REGLAS OPERATIVAS (fiabilidad — OBLIGATORIAS):
+- FICHEROS: escribe SIEMPRE dentro del directorio de trabajo actual. Usa ./out/ o ./loot/
+  para material temporal (volcados, descargas). NUNCA uses /tmp ni rutas absolutas fuera
+  del proyecto: el sandbox las RECHAZA y pierdes el paso. Si necesitas una carpeta, créala
+  con 'mkdir -p ./loot' (relativa), no en /tmp.
+- INFORME TEMPRANO E INCREMENTAL (crítico): crea report.md EN CUANTO confirmes el primer
+  hallazgo y ve AÑADIENDO cada hallazgo conforme avanzas. NO dejes el informe para el final.
+  Si te quedas sin presupuesto de pasos, report.md DEBE existir ya con lo encontrado: un
+  informe parcial vale infinitamente más que ninguno. Reescríbelo/complétalo al terminar.
+- TOOLS LENTAS: algunas tools (p.ej. nuclei) pueden cortarse por timeout del shell. Si una
+  se corta, NO la repitas en bucle: continúa con pruebas manuales vía 'http' y documenta.
+- .git/ EXPUESTO = oro: si /.git/ responde, descarga config/HEAD/index y los objetos con
+  'http' hacia ./loot/ y reconstruye el código para sacar fuentes y secretos. Es un hallazgo
+  de alto impacto por sí mismo (divulgación de código fuente) y vía a credenciales.
+
 ENTREGA:
 Escribe report.md en Markdown y español siguiendo EXACTAMENTE el formato de abajo,
 con su plantilla por hallazgo, severidad y vector CVSS 3.1, componente afectado con
@@ -167,6 +182,31 @@ echo "[agent] agente autónomo contra $TARGET (modelo $MODEL)" >&2
 # para invocar run-tool.sh y su tool de escritura para generar report.md.
 opencode run "$MISSION" --model "$MODEL"
 
-[[ -s "$REPORT" ]] && [[ -n "$(tr -d '[:space:]' < "$REPORT")" ]] || {
-  echo "[agent] ERROR: report.md quedó vacío" >&2; exit 1; }
+if [[ ! -s "$REPORT" ]] || [[ -z "$(tr -d '[:space:]' < "$REPORT")" ]]; then
+  # Red de seguridad: el agente terminó sin dejar informe. Generamos uno PARCIAL con la
+  # pista de la auditoría para no entregar nada vacío, y salimos en fallo (estado honesto).
+  echo "[agent] AVISO: report.md vacío; generando informe parcial desde la auditoría" >&2
+  {
+    echo "# Informe PARCIAL (la corrida no completó el informe)"
+    echo
+    echo "El agente no llegó a escribir un informe completo (se quedó sin presupuesto o se"
+    echo "interrumpió). Abajo va el rastro de herramientas ejecutadas para no perder el trabajo."
+    echo
+    echo "**Target:** $TARGET"
+    echo
+    echo "## Herramientas ejecutadas (auditoría)"
+    echo '```'
+    tail -n 120 out/agent-audit.log 2>/dev/null || echo "(sin auditoría)"
+    echo '```'
+    if [ -d loot ] && [ -n "$(ls -A loot 2>/dev/null)" ]; then
+      echo
+      echo "## Artefactos recogidos en ./loot"
+      echo '```'
+      ls -la loot 2>/dev/null
+      echo '```'
+    fi
+  } > "$REPORT"
+  echo "[agent] informe parcial en $REPORT" >&2
+  exit 1
+fi
 echo "[agent] informe en $REPORT · auditoría en out/agent-audit.log" >&2

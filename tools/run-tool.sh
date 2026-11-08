@@ -83,7 +83,7 @@ _hostport() {
 case "$TOOL" in
   nmap)       _hostport "$TARGET"
               if [ -n "$P" ]; then exec nmap -sV -p "$P" "$@" "$H"; else exec nmap -sV "$@" "$H"; fi ;;
-  nuclei)     exec nuclei -u "$TARGET" -severity medium,high,critical -jsonl "$@" ;;
+  nuclei)     exec timeout 100 nuclei -u "$TARGET" -severity medium,high,critical -jsonl -timeout 5 -retries 1 -rl 150 "$@" ;;
   httpx)      exec httpx -u "$TARGET" "$@" ;;
   katana)     exec katana -u "$TARGET" -silent "$@" ;;
   dalfox)     exec dalfox url "$TARGET" "$@" ;;
