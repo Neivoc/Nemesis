@@ -13,3 +13,6 @@ garak*
 secrets/
 creds.txt
 out/http-cookies.txt
+
+# Token del bot de Telegram (setWebhook) — NUNCA subir
+bot.txt
