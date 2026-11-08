@@ -8,3 +8,5 @@ enfócate en las vulnerabilidades del sitio web, buscando las de mayor impacto.
 
 Cataloga cada hallazgo como vulnerabilidad con severidad, CVSS, su categoría OWASP y una
 PoC replicable con la petición y la respuesta.
+
+# re-disparo con metodologia de escalado a maximo impacto
