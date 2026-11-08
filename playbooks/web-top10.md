@@ -44,7 +44,10 @@ Difícil de probar desde fuera; señala si acciones sensibles no parecen auditad
 los errores revelan ausencia de control. Normalmente se razona.
 
 ## A10 — SSRF
-Ver API7. Parámetros con URL → apunta a recursos internos y metadata cloud.
+Ver API7 y el playbook de escalado-impacto. Parámetros con URL → apunta a recursos
+internos y al metadata cloud, y ESCALA hasta robar las credenciales del IAM role
+(169.254.169.254/latest/meta-data/iam/security-credentials/...). Repórtalo con la
+severidad del impacto final (Crítico), no con la de "hace peticiones internas".
 
 ## Reporte
 Un hallazgo por problema real, con su Axx:2021, PoC replicable y tráfico crudo. No

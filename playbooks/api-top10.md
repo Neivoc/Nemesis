@@ -40,7 +40,10 @@ conditions. Demuéstralo con pocas iteraciones.
 Parámetros que reciben una URL o un recurso remoto (`url=`, `callback=`, `webhook=`,
 `image=`, importadores). Prueba apuntar a `http://127.0.0.1`, `http://localhost`,
 `http://169.254.169.254/latest/meta-data/` (metadata cloud). Si responde contenido
-interno o tarda distinto → SSRF. No exfiltres; demuestra el acceso interno.
+interno o tarda distinto → SSRF. NO te quedes ahí: ESCÁLALO hasta las credenciales del
+IAM role vía el metadata (ver playbook de escalado-impacto, cadena "SSRF → credenciales
+cloud"). Un SSRF que llega al metadata y devuelve credenciales es Crítico, no Medio.
+Recupera la credencial como evidencia (recorta el secret) pero NO la uses para dañar.
 
 ## API8 — Misconfiguración
 CORS permisivo (`Access-Control-Allow-Origin: *` con credenciales), verbos HTTP de más,

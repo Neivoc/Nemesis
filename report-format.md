@@ -59,7 +59,13 @@ Qué es la vulnerabilidad y por qué existe en este componente, en prosa.
 
 ### Impacto
 
-Qué consigue un atacante y qué consecuencia tiene para el negocio o los datos.
+Qué consigue un atacante y qué consecuencia tiene para el negocio o los datos. Describe el
+MÁXIMO impacto que demostraste, no solo que la vulnerabilidad existe. Cuando el hallazgo es
+el eslabón de una cadena, explica la cadena completa de principio a fin (entrada, pasos
+intermedios y resultado final) y justifica la severidad por ese impacto final. Por ejemplo,
+un SSRF no se queda en "el servidor hace peticiones internas": si a través de él obtuviste
+las credenciales del IAM role desde el metadata de la nube, el impacto es el compromiso de
+la cuenta cloud y la severidad es Crítica.
 
 ### Recomendación
 

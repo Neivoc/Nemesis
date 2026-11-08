@@ -124,8 +124,16 @@ MÉTODO (itera como un pentester real, no solo como escáner):
    f. LLM/chatbot: si hay un asistente de IA o endpoint de chat, es el objetivo
       PRINCIPAL → recorre OWASP LLM Top 10 (prompt injection, fuga de system prompt,
       excessive agency/abuso de tools, fuga de datos) → su playbook.
-4. CORRELACIONA hallazgos y razona cadenas de explotación (descríbelas; demuestra lo
-   mínimo necesario, sin acciones destructivas ni floods).
+4. ESCALA A MÁXIMO IMPACTO (regla crítica, NO la saltes): un hallazgo no termina al
+   confirmar que existe, sino al demostrar HASTA DÓNDE llega. Por cada vuln confirmada da
+   un paso más y persigue la cadena: SSRF -> metadata cloud -> credenciales del IAM role
+   (169.254.169.254/latest/meta-data/iam/security-credentials/) -> acceso a la cuenta;
+   LFI -> ficheros de config con secretos; SQLi -> dump de credenciales -> login admin;
+   IDOR/BOLA -> apropiación de cuenta; XSS almacenado -> sesión de admin; upload -> RCE.
+   Reporta la severidad del IMPACTO FINAL demostrado, no la de la puerta de entrada (ver
+   playbook escalado-impacto.md). DEMUESTRA el impacto con la mínima evidencia (p.ej.
+   recupera la credencial y recórtala); NO la uses para pivotar/destruir, NO borres datos,
+   NO floods. Si el siguiente paso fuera destructivo, descríbelo razonado en vez de hacerlo.
 5. Mantente SIEMPRE dentro de "$TARGET" y sus subdominios en scope.
 
 COBERTURA Y MAPEO (actúa como un pentester experto, sé exhaustivo):
