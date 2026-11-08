@@ -43,7 +43,11 @@ DIRECTIVES="${DIRECTIVES:-(ninguna)}"
 # regla DURA (run-tool.sh bloquea nmap/testssl) y no mera guía blanda.
 WEB_ONLY="${AGENT_WEB_ONLY:-}"
 if [ -z "$WEB_ONLY" ]; then
-  if printf '%s' "$DIRECTIVES" | grep -qiE 'solo web|web[ -]?only|(no|sin|nada de)[^.]*(nmap|escane|puertos|tls)|c[eé]ntrate en (el )?(chat|chatbot|sitio|la app|la web)|solo (de )?(la )?(aplicaci[oó]n|app|web|sitio|chat)'; then
+  # Detección robusta de modo web-app. Se activa si el operador: menciona un chatbot;
+  # pide centrarse/enfocarse en chat/web/sitio/app; o pide omitir nmap/puertos/tls/infra.
+  # Capta formas naturales ("que se centre en el chatbot", "enfócate en la web",
+  # "omite cabeceras TLS y fuzzing de directorios", "únicamente la aplicación").
+  if printf '%s' "$DIRECTIVES" | grep -qiE 'web[ -]?only|solo web|chatbot|(no|sin|nada de|evita|omite|no uses|no hagas)[^.]*(nmap|escane|puerto|tls|infraestruct|fuzz|directorio)|(c[eé]ntr|enf[oó]c|enf[oó]qu|foco|focaliz|s[oó]lo|solo|[uú]nicamente|solamente)[^.]*(chat|chatbot|web|sitio|aplicaci|\bapp\b)'; then
     WEB_ONLY=1
   else
     WEB_ONLY=0
