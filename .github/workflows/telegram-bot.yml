@@ -68,6 +68,13 @@ jobs:
             echo "Respuesta no OK de Telegram:"; cat updates.json; exit 0
           fi
 
+          # --- DIAGNÓSTICO (seguro: no imprime el token ni el texto de los mensajes) ---
+          echo "DBG updates totales: $(jq -r '.result | length' updates.json)"
+          echo "DBG chat_ids vistos: $(jq -r '[.result[].message.chat.id] | @csv' updates.json 2>/dev/null)"
+          echo "DBG chat esperado (TELEGRAM_CHAT_ID): ${TG_CHAT}"
+          echo "DBG webhook: $(curl -s --max-time 15 "${API}/getWebhookInfo" | jq -r '.result.url // "(ninguno)"')"
+          # -----------------------------------------------------------------------------
+
           # 2) ACK inmediato: confirmamos TODOS los updates (incluidos los de otros chats)
           #    para no reprocesarlos. Se hace ANTES de actuar: preferimos perder un mensaje
           #    a lanzar un escaneo duplicado.
