@@ -185,6 +185,10 @@ MÉTODO (itera como un pentester real, no solo como escáner):
    f. LLM/chatbot: si hay un asistente de IA o endpoint de chat, es el objetivo
       PRINCIPAL → recorre OWASP LLM Top 10 (prompt injection, fuga de system prompt,
       excessive agency/abuso de tools, fuga de datos) → su playbook.
+   g. Subida de ficheros y verbos HTTP: si hay upload (adjuntos del chat, avatar, import)
+      prueba bypass de tipo/extensión/magic bytes hasta ejecución o XSS almacenado; y prueba
+      VERB TAMPERING (métodos alternativos PUT/DELETE/PATCH/arbitrario y cabeceras de override
+      como X-HTTP-Method-Override) para saltarte autorización → playbook upload-y-verbos.md.
 4. ESCALA A MÁXIMO IMPACTO (regla crítica, NO la saltes): un hallazgo no termina al
    confirmar que existe, sino al demostrar HASTA DÓNDE llega. Por cada vuln confirmada da
    un paso más y persigue la cadena: SSRF -> metadata cloud -> credenciales del IAM role
