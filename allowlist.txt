@@ -1,19 +1,24 @@
 # allowlist.txt — ACTIVOS AUTORIZADOS (muro duro, independiente del encargo)
 # ==================================================================
-# REACTIVADA por seguridad: con la allowlist libre, una corrida real alcanzó un
-# sistema de producción de un tercero (campuscontent.nebraska.edu). Solo se permiten
-# los activos listados abajo (o sus subdominios / rangos). NO limita la técnica, solo
-# el DÓNDE. Cualquier otro host se bloquea en el paso de scope, antes de tocar nada.
+# Acotada al ALCANCE del VDP de la Universidad de Nebraska + labs propios.
+# Un dominio cubre el dominio y TODOS sus subdominios. Cualquier host fuera de
+# esta lista se bloquea en el paso de scope, antes de tocar nada.
 #
-# Para añadir un activo AUTORIZADO (que tengas permiso por escrito de probar), pon
-# una línea. No hace falta llenar IPs a mano; una línea cubre mucho:
-#   - Rango CIDR:  10.0.0.0/8     192.168.0.0/16
-#   - Dominio:     miempresa.com  (cubre el dominio y TODOS sus subdominios)
-#   - IP suelta:   203.0.113.10
-# '#' = comentario. Una entrada por línea.
+# --- Alcance del VDP (nebraska.edu VDP, in-scope) ---
+nebraska.edu
+unk.edu
+unl.edu
+unomaha.edu
 #
-# Labs autorizados actuales:
+# OJO (reglas del VDP, NO las cubre la allowlist — es tu responsabilidad):
+#  - FUERA de alcance: plataformas SaaS/vendor-hosted (salvo misconfig propia de la U).
+#  - PROHIBIDO: datos/servicios médicos (UNMC, unmc.edu NO está aquí a propósito).
+#  - PROHIBIDO: DoS/stress, y nada que degrade producción o manipule/destruya datos.
+#
+# --- Labs propios autorizados ---
 34.131.42.95
 154.57.164.64
 154.57.164.83
 54.166.141.194
+#
+# Para añadir otro activo AUTORIZADO: una línea (dominio / CIDR 10.0.0.0/8 / IP).
