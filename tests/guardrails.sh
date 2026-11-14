@@ -114,6 +114,17 @@ scope_in_al "$SF_DOM" "$AL" "" "api.ejemplo.com" \
 scope_in_al "$SF_DOM" "$AL" "" "admin.ejemplo.com" \
   && bad "exclusión del encargo debe ganar aun estando en allowlist" \
   || ok "exclusión del encargo gana sobre allowlist (admin bloqueado)"
+# CIDR: una línea cubre todo el rango
+ALC="$TMP/allow-cidr.txt"; printf '10.0.0.0/24\n172.16.0.0/12\n' > "$ALC"
+SF_1005="$TMP/s1005.txt";   printf 'Objetivo: http://10.0.0.5\n'   > "$SF_1005"
+SF_1015="$TMP/s1015.txt";   printf 'Objetivo: http://10.0.1.5\n'   > "$SF_1015"
+SF_172="$TMP/s172.txt";     printf 'Objetivo: http://172.20.3.9\n' > "$SF_172"
+scope_in_al "$SF_1005" "$ALC" "" "10.0.0.5" \
+  && ok "allowlist CIDR permite IP dentro del rango (/24)" || bad "allowlist CIDR dentro /24"
+scope_in_al "$SF_1015" "$ALC" "" "10.0.1.5" \
+  && bad "allowlist CIDR debe bloquear IP fuera del /24" || ok "allowlist CIDR bloquea fuera del /24"
+scope_in_al "$SF_172" "$ALC" "" "172.20.3.9" \
+  && ok "allowlist CIDR permite IP en /12" || bad "allowlist CIDR en /12"
 
 echo "== 3) intake.sh — fallback por regex (sin API) clasifica web_only =="
 # Sin DEEPSEEK_API_KEY => camino determinista por regex.

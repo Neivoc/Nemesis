@@ -35,6 +35,29 @@ _host_from() {
 }
 _reg_domain() { local h; h="$(_host_from "$1")"; printf '%s' "${h#www.}"; }
 
+# --- IPv4 a entero y pertenencia a un CIDR (para allowlists por rango) ---
+_ip2int() {
+  local a b c d IFS=.
+  read -r a b c d <<EOF
+$1
+EOF
+  printf '%s' "$(( (a<<24) + (b<<16) + (c<<8) + d ))"
+}
+# _ip_in_cidr <ip> <a.b.c.d/n> -> 0 si la IP cae dentro del rango
+_ip_in_cidr() {
+  local ip="$1" cidr="$2" net bits ii ni mask
+  [[ "$cidr" == */* ]] || return 1
+  net="${cidr%/*}"; bits="${cidr#*/}"
+  [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  [[ "$net" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  [[ "$bits" =~ ^[0-9]+$ ]] || return 1
+  (( bits > 32 )) && return 1
+  ii="$(_ip2int "$ip")"; ni="$(_ip2int "$net")"
+  (( bits == 0 )) && return 0
+  mask=$(( (0xFFFFFFFF << (32 - bits)) & 0xFFFFFFFF ))
+  (( (ii & mask) == (ni & mask) ))
+}
+
 # ¿La línea (trim) es una REGLA de host (un solo token con punto, opcional '!')
 # y no una frase? Sirve para separar reglas de scope del texto en prosa.
 _is_host_rule() {
@@ -123,12 +146,19 @@ in_scope() {
   # 0) ALLOWLIST GLOBAL (si está definida): el host DEBE pertenecer a un activo
   #    autorizado, además de casar con el encargo. Muro de activos: bloquea apuntar
   #    a un host no pre-aprobado aunque el brief lo pida. Vacía => no aplica.
-  local ga has_ga=0 inga=0
+  local ga has_ga=0 inga=0 gatrim
   while IFS= read -r ga || [[ -n "$ga" ]]; do
-    [[ -z "${ga//[[:space:]]/}" ]] && continue
+    gatrim="${ga#"${ga%%[![:space:]]*}"}"; gatrim="${gatrim%"${gatrim##*[![:space:]]}"}"
+    [[ -z "$gatrim" ]] && continue
     has_ga=1
-    eh="$(_host_from "$ga")"
-    [[ "$host" == "$eh" || "$host" == *".$eh" ]] && inga=1
+    if [[ "$gatrim" == */* && "$gatrim" =~ ^[0-9.]+/[0-9]+$ ]]; then
+      # Entrada CIDR: cubre un rango de IPs en una sola línea.
+      _ip_in_cidr "$host" "$gatrim" && inga=1
+    else
+      # Host o dominio: cubre el host y TODOS sus subdominios.
+      eh="$(_host_from "$gatrim")"
+      [[ -n "$eh" && ( "$host" == "$eh" || "$host" == *".$eh" ) ]] && inga=1
+    fi
   done < <(_global_allow)
   if [[ "$has_ga" -eq 1 && "$inga" -eq 0 ]]; then return 1; fi
 
