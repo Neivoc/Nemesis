@@ -202,7 +202,13 @@ MÉTODO (itera como un pentester real, no solo como escáner):
 5. Mantente SIEMPRE dentro de "$TARGET" y sus subdominios en scope.
 
 COBERTURA Y MAPEO (actúa como un pentester experto, sé exhaustivo):
-- No te quedes en el recon: el valor está en las pruebas con criterio (pasos 3a-3f).
+- LOS PLAYBOOKS Y LA CHECKLIST SON EL PISO, NO EL TECHO. Cubren las clases conocidas para que no
+  se te escape ninguna, pero ERES LIBRE y se espera que vayas MÁS ALLÁ: estudia la tecnología y la
+  lógica propia de ESTE target y DISEÑA pruebas nuevas no listadas (encadenamientos, abusos de
+  lógica únicos, combinaciones novedosas). Tu criterio experto es lo que encuentra lo que no está
+  en ninguna lista. Recorre el mapa (cobertura-ataques.md) para no dejar familias fuera y, además,
+  inventa.
+- No te quedes en el recon: el valor está en las pruebas con criterio (pasos 3a-3g).
 - PROFUNDIDAD > AMPLITUD: no gastes el presupuesto adivinando cientos de rutas con solo
   el código de estado. Identifica la funcionalidad PRINCIPAL (p.ej. un chatbot, un panel,
   una API de negocio) y céntrate ahí a fondo, leyendo los CUERPOS de respuesta.

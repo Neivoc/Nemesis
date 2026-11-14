@@ -4,6 +4,12 @@ Recórrelo como CHECKLIST en la primera pasada. No todo aplica a cada target: pr
 contexto justifique, pero NO descartes una clase sin haber mirado si aplica. Cada línea lleva su
 mapeo OWASP y el playbook con el "cómo". Objetivo: cobertura completa en una sola corrida.
 
+ESTA LISTA ES EL PISO, NO EL TECHO. Es imposible enumerar todo. Eres un pentester experto:
+identifica la tecnología concreta, la lógica de negocio y la superficie PROPIA de este target y
+DISEÑA pruebas que no estén aquí si el contexto lo pide (vulnerabilidades encadenadas, abusos de
+lógica únicos de la app, combinaciones novedosas). La checklist garantiza que no se te escapen las
+clases conocidas; tu criterio es el que encuentra lo que no está en ninguna lista.
+
 ## 1. Inyección (A03:2021 · API muchas) → inyeccion-y-validacion.md, avanzados.md
 - SQLi: clásica, ciega (booleana/tiempo), basada en error, OOB, y **second-order**.
 - NoSQLi (Mongo/operadores `$`), LDAP, XPath, injection en ORM.
@@ -21,6 +27,7 @@ mapeo OWASP y el playbook con el "cómo". Objetivo: cobertura completa en una so
 - IDOR / **BOLA** (objetos de otros usuarios), **BFLA** (funciones privilegiadas).
 - Escalada vertical y horizontal de privilegios; forced browsing a rutas/estados.
 - **Verb tampering** (métodos alternativos / cabeceras de override) → upload-y-verbos.md.
+- **Bypass de 403/404/401** (normalización de ruta, cabeceras de override, método) → bypass-403-404.md.
 - Path traversal / LFI / RFI (lectura de ficheros, inclusión).
 - CORS mal configurado (ACAO reflejado + credenciales).
 - Autorización ausente a nivel de función/campo (mass assignment, ver §8).
@@ -76,6 +83,18 @@ mapeo OWASP y el playbook con el "cómo". Objetivo: cobertura completa en una so
   LLM05 **manejo inseguro de la salida** (la respuesta del bot acaba en un sink → XSS/SQLi/RCE) ·
   LLM06 **excessive agency** (abuso de las herramientas que el bot puede invocar) ·
   LLM10 consumo ilimitado. MCP: tool poisoning, permisos excesivos, inyección vía resultados de tool.
+
+## 14. Autenticación federada / SSO (A01/A07 · API2) → auth-federada.md
+- OAuth2/OIDC: `redirect_uri` laxo, `state` ausente (CSRF login), fuga/reuso de `code`, flujo
+  implícito, PKCE downgrade, `id_token` mal validado, takeover por email no verificado.
+- SAML: signature wrapping (XSW), firma no verificada, XXE en SAMLResponse, replay.
+
+## 15. Canales en tiempo real: WebSocket / SSE (A01/A03/A07) → canales-tiempo-real.md
+- CSWSH (handshake sin validar `Origin`), autorización por mensaje (IDOR sobre el canal),
+  inyección por el socket, `ws://` sin cifrar.
+
+## 16. CSV / Formula injection en exports (A03) → inyeccion-csv-export.md
+- Campos que controlas y acaban en un export CSV/XLSX; `=`/`+`/`-`/`@` → fórmula que ejecuta al abrir.
 
 ## Regla transversal
 Por cada clase que confirmes, aplica **escalado-impacto.md**: no te quedes en "existe", llega al
