@@ -1,27 +1,23 @@
 # allowlist.txt — ACTIVOS AUTORIZADOS (muro duro, independiente del encargo)
-# ------------------------------------------------------------------
-# scope.sh solo deja tocar activos que estén aquí, AUNQUE un brief de Telegram o un
-# push a scope.txt apunte a otro sitio. NO limita la TÉCNICA, solo el DÓNDE.
+# ==================================================================
+# ESTADO ACTUAL: DESACTIVADA (a petición del operador).
+# El control de alcance se lleva en el chatbot de Telegram:
+#   - solo tu chat_id puede dar órdenes al bot, y
+#   - cada escaneo exige tu confirmación explícita (botón ✅ Lanzar).
+# Con la allowlist vacía, se escaneará el host que CONFIRMES en Telegram.
+# (El agente igual queda atado por el scope del encargo al host confirmado:
+#  no se sale de ahí. La allowlist solo decidía QUÉ hosts puedes confirmar.)
 #
-# NO hace falta llenar IPs una por una. Una sola línea puede cubrir muchas:
-#   - Rango CIDR:     10.0.0.0/8        -> toda la red 10.x.x.x
-#                     192.168.1.0/24    -> 192.168.1.0 .. .255
-#   - Dominio:        miempresa.com     -> el dominio Y todos sus subdominios
-#                     lab.miempresa.com -> ese subdominio y los suyos
-#   - IP suelta:      203.0.113.10
+# ------------------------------------------------------------------
+# PARA REACTIVAR EL MURO: descomenta/añade entradas abajo. No hace falta
+# llenar IPs a mano; una línea cubre mucho:
+#   - Rango CIDR:  10.0.0.0/8     192.168.0.0/16
+#   - Dominio:     miempresa.com  (cubre el dominio y TODOS sus subdominios)
+#   - IP suelta:   203.0.113.10
 # '#' = comentario. Una entrada por línea.
 #
-# >>> Para tu entorno: añade tu(s) rango(s) y dominio(s) autorizados aquí, p.ej.:
-# 10.0.0.0/8
-# 172.16.0.0/12
-# 192.168.0.0/16
-# *.midominio-de-pruebas.com  -> pon la base: midominio-de-pruebas.com
-#
-# Si vacías este fichero, el muro de activos se DESACTIVA y se escaneará cualquier
-# URL que se envíe (incluidos hosts de terceros por error). No recomendado.
-#
-# Labs autorizados actuales:
-34.131.42.95
-154.57.164.64
-154.57.164.83
-54.166.141.194
+# Labs que usaste (déjalos como referencia; descomenta para volver a limitar):
+# 34.131.42.95
+# 154.57.164.64
+# 154.57.164.83
+# 54.166.141.194
