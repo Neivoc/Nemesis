@@ -53,8 +53,17 @@ ENV PATH="/root/.opencode/bin:${PATH}"
 # en tiempo de ejecución con --allowed-origins (ver agent.sh), no aquí.
 # AGENT_BROWSER=1 es el marcador que agent.sh usa para saber que la imagen SÍ trae navegador
 # (con la imagen vieja, sin esta env, el agente corre sin navegador: cambio retrocompatible).
-RUN npm install -g @playwright/mcp@0.0.41 playwright@1.56.0 && \
-    npx -y playwright@1.56.0 install --with-deps chromium
+# NOTA: NO se usa 'playwright install --with-deps' porque su lista de deps apunta a nombres
+# de paquete de Ubuntu (libasound2, ttf-unifont...) que en Kali/Debian trixie tienen otro
+# nombre (libasound2t64, fonts-unifont...). Instalamos las deps a mano y luego el navegador.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libnss3 libnspr4 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 \
+        libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+        libxrandr2 libgbm1 libasound2t64 libatspi2.0-0t64 libpango-1.0-0 libcairo2 \
+        libx11-6 libxcb1 libxext6 libxi6 fonts-liberation fonts-unifont && \
+    apt-get clean && rm -rf /var/lib/apt/lists/* && \
+    npm install -g @playwright/mcp@0.0.41 playwright@1.56.0 && \
+    npx -y playwright@1.56.0 install chromium
 ENV AGENT_BROWSER=1
 
 # garak (escáner LLM) NO se hornea: arrastra PyTorch (~6.7GB). Se instala
