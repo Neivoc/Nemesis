@@ -119,7 +119,7 @@ if [ "${AGENT_BROWSER:-0}" = "1" ] && command -v jq >/dev/null 2>&1; then
     RT_CONFIG="$SCRIPT_DIR/out/opencode.runtime.json"
     if jq --arg o "$ORIGIN" \
          '. + {mcp: {playwright: {type:"local",
-            command:["npx","-y","@playwright/mcp@latest","--headless","--isolated","--allowed-origins",$o],
+            command:["npx","-y","@playwright/mcp@0.0.41","--browser","chromium","--headless","--isolated","--allowed-origins",$o],
             enabled:true}}}' "$OPENCODE_CONFIG" > "$RT_CONFIG" 2>/dev/null; then
       export OPENCODE_CONFIG="$RT_CONFIG"
       echo "[agent] navegador Playwright MCP habilitado, acotado a $ORIGIN" >&2
