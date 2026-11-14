@@ -1,5 +1,7 @@
 # Resultados de corridas (crudos y procesados)
 out/
+# Navegador de Playwright copiado al workspace en runtime (no versionar)
+.pw/
 *.jsonl
 report.md
 report-llm.md
