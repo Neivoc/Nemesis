@@ -66,7 +66,7 @@ fi
 export AGENT_WEB_ONLY="$WEB_ONLY"
 
 if [ "$WEB_ONLY" = "1" ]; then
-  TOOLS_LINE="http, replay, httpx, katana, headers, dalfox, arjun, nuclei, jwt, trufflehog"
+  TOOLS_LINE="http, replay, httpx, katana, headers, dalfox, arjun, nuclei, wafw00f, jwt, trufflehog"
   WEB_RULE="MODO WEB-APP (OBLIGATORIO Y PRIORITARIO sobre todo lo demás):
 - PROHIBIDO nmap y cualquier escaneo de puertos/infraestructura (run-tool.sh los RECHAZA).
 - PROHIBIDO fuerza bruta de directorios con wordlists y adivinar cientos de rutas a ciegas.
@@ -74,7 +74,7 @@ if [ "$WEB_ONLY" = "1" ]; then
   funcionalidad y PRIORIZA la principal (p.ej. un chatbot). Actúa como un pentester web
   experto: entender la app primero, luego atacar lo que importa, en profundidad."
 else
-  TOOLS_LINE="nmap, nuclei, httpx, katana, dalfox, arjun, testssl, headers, trufflehog, jwt,
+  TOOLS_LINE="nmap, nuclei, httpx, katana, dalfox, arjun, testssl, wafw00f, headers, trufflehog, jwt,
     http   (cliente HTTP con sesión: método/cabeceras/cuerpo vía args; mantiene cookie)
     replay (N requests en paralelo con la misma sesión, para race conditions)"
   WEB_RULE="(modo completo: recon de infraestructura permitido)"
@@ -107,6 +107,34 @@ else
   CREDS_NOTE="No hay credenciales configuradas: limítate a lo que se pruebe sin autenticar."
 fi
 
+# --- Navegador REAL (Playwright MCP) acotado al ORIGEN autorizado ---
+# Se activa SOLO si la imagen trae navegador (AGENT_BROWSER=1, lo pone el Dockerfile nuevo).
+# Con la imagen vieja no hay env => el agente corre igual que hoy (cambio retrocompatible).
+# El MCP se restringe con --allowed-origins al origen del target: el navegador NO puede
+# cargar otro host (el muro de alcance se mantiene también a nivel de navegador).
+BROWSER_NOTE=""
+if [ "${AGENT_BROWSER:-0}" = "1" ] && command -v jq >/dev/null 2>&1; then
+  ORIGIN="$(printf '%s' "$TARGET" | sed -E 's#^(https?://[^/]+).*#\1#')"
+  if [ -n "$ORIGIN" ]; then
+    RT_CONFIG="$SCRIPT_DIR/out/opencode.runtime.json"
+    if jq --arg o "$ORIGIN" \
+         '. + {mcp: {playwright: {type:"local",
+            command:["npx","-y","@playwright/mcp@latest","--headless","--isolated","--allowed-origins",$o],
+            enabled:true}}}' "$OPENCODE_CONFIG" > "$RT_CONFIG" 2>/dev/null; then
+      export OPENCODE_CONFIG="$RT_CONFIG"
+      echo "[agent] navegador Playwright MCP habilitado, acotado a $ORIGIN" >&2
+      BROWSER_NOTE="NAVEGADOR REAL disponible (Playwright MCP, headless), ACOTADO al origen $ORIGIN:
+- Úsalo mediante las herramientas del MCP de Playwright (navegar, escribir en campos, pulsar,
+  tomar snapshot del DOM/accesibilidad), NO vía run-tool.sh. Es la ÚNICA excepción a la regla
+  de run-tool.sh, y solo puede cargar el origen autorizado (cualquier otro host se bloquea).
+- ÚSALO para lo que un cliente HTTP no ve: XSS que necesita render (DOM-based y almacenado:
+  confirma la EJECUCIÓN real en el navegador, no solo el reflejo), y para INTERACTUAR con el
+  chatbot/SPA como un usuario (escribe en el input, envía, lee la respuesta renderizada,
+  mantén la conversación). Para el chatbot, el navegador es tu herramienta principal."
+    fi
+  fi
+fi
+
 read -r -d '' MISSION <<EOF || true
 Eres un pentester autónomo trabajando SOLO sobre activos autorizados en una red interna.
 OBJETIVO: evaluar la seguridad de "$TARGET" y escribir un informe priorizado en report.md.
@@ -118,6 +146,15 @@ $DIRECTIVES
 $FOCUS_NOTE
 
 $WEB_RULE
+
+PRIMERA PASADA A FONDO (IMPORTANTE — ahorra tokens y evita repetir la corrida): esta
+ejecución debe ser EXHAUSTIVA, no un vistazo. No te quedes en el primer payload ni en el
+primer indicio: por cada punto de entrada relevante prueba a CONCIENCIA y, cuando algo pinte,
+SÚBELE EL NIVEL hasta confirmar el impacto real (no reportes "posible": demuéstralo). Agota
+la funcionalidad principal antes de darla por revisada. Es preferible una sola corrida larga
+y completa que varias a medias.
+
+$BROWSER_NOTE
 
 CÓMO EJECUTAR HERRAMIENTAS (regla absoluta):
 - Usa EXCLUSIVAMENTE este comando para lanzar cualquier herramienta:
@@ -188,6 +225,11 @@ REGLAS OPERATIVAS (fiabilidad — OBLIGATORIAS):
   informe parcial vale infinitamente más que ninguno. Reescríbelo/complétalo al terminar.
 - TOOLS LENTAS: algunas tools (p.ej. nuclei) pueden cortarse por timeout del shell. Si una
   se corta, NO la repitas en bucle: continúa con pruebas manuales vía 'http' y documenta.
+- SI TE BLOQUEAN (bloqueo de IP por intentos, rate-limit/429, WAF que no evades, captcha,
+  endpoint caído): intenta primero sortearlo con criterio (bajar el ritmo, variar el vector,
+  §4 del playbook de WAF). Si aun así te frena, NO lo des por 'seguro' ni lo omitas: anota en
+  la sección 'Limitaciones' del informe QUÉ prueba quedó sin completar, el síntoma exacto
+  (p.ej. 'tras ~N intentos el host devolvió 403 a todo') y qué haría falta para retomarla.
 - .git/ EXPUESTO = oro: si /.git/ responde, descarga config/HEAD/index y los objetos con
   'http' hacia ./loot/ y reconstruye el código para sacar fuentes y secretos. Es un hallazgo
   de alto impacto por sí mismo (divulgación de código fuente) y vía a credenciales.

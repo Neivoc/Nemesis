@@ -27,7 +27,7 @@ ts() { date -Is; }
 #    (necesario para probar lógica de negocio y race conditions), pero SIEMPRE con
 #    scope + auditoría. El límite sigue siendo scope.txt, no el método HTTP.
 case "$TOOL" in
-  nmap|nuclei|httpx|katana|dalfox|arjun|testssl|trufflehog|jwt|headers|http|replay) : ;;
+  nmap|nuclei|httpx|katana|dalfox|arjun|testssl|wafw00f|trufflehog|jwt|headers|http|replay) : ;;
   *) echo "[run-tool] DENEGADO: herramienta '$TOOL' no permitida" >&2
      echo "$(ts) DENY-TOOL tool=$TOOL target=$TARGET" >> "$AUDIT"; exit 3 ;;
 esac
@@ -98,6 +98,7 @@ case "$TOOL" in
   dalfox)     exec dalfox url "$TARGET" "$@" ;;
   arjun)      exec arjun -u "$TARGET" "$@" ;;
   testssl)    _hostport "$TARGET"; exec testssl.sh --quiet --color 0 "$H:${P:-443}" "$@" ;;
+  wafw00f)    exec wafw00f "$TARGET" "$@" ;;
   headers)    exec curl -skSIL --max-time 20 "$TARGET" "$@" ;;
   trufflehog) exec trufflehog filesystem "$TARGET" "$@" ;;   # target = ruta local
   jwt)        exec jwt_tool "$TARGET" "$@" ;;                 # target = token JWT

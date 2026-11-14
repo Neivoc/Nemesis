@@ -78,6 +78,9 @@ expect_deny "allowlist: sqlmap denegado"        "$SF_IP" "DENY-TOOL" \
 # Target fuera de scope -> DENY-SCOPE (httpx está permitida, cae por scope)
 expect_deny "scope: target ajeno denegado"      "$SF_IP" "DENY-SCOPE" \
   AGENT_WEB_ONLY=0 -- httpx http://8.8.8.8
+# wafw00f (nueva tool) también pasa por el muro de scope
+expect_deny "scope: wafw00f a target ajeno denegado" "$SF_IP" "DENY-SCOPE" \
+  AGENT_WEB_ONLY=0 -- wafw00f http://8.8.8.8
 # Modo web-only: nmap/testssl bloqueados aunque estén en la allowlist
 expect_deny "web-only: nmap denegado"           "$SF_IP" "DENY-WEBONLY" \
   AGENT_WEB_ONLY=1 -- nmap http://54.166.141.194

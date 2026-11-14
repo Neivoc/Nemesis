@@ -15,6 +15,13 @@ El informe tiene esta estructura, en este orden:
 3. **Hallazgos detallados** — cada hallazgo con la plantilla de abajo, uno detrás de
    otro, en el MISMO orden que la tabla (de mayor a menor severidad). La numeración de
    los hallazgos coincide con la columna Nº de la tabla.
+4. **Limitaciones** — SOLO si algo impidió evaluar a fondo alguna parte. Documenta de
+   forma puntual cualquier bloqueo que te frenó: bloqueo de IP tras varios intentos,
+   rate-limiting o 429, bloqueo de un WAF que no pudiste evadir, captcha, caída del
+   endpoint, falta de credenciales, o agotamiento de presupuesto. Di QUÉ prueba quedó
+   sin completar, POR QUÉ (el síntoma observado: p.ej. "a partir del intento N el host
+   devolvió 403 a todo durante X") y QUÉ haría falta para retomarla. Esto evita dar por
+   "seguro" lo que en realidad no se pudo probar. Si no hubo limitaciones, omite la sección.
 
 ## Reglas de redacción
 

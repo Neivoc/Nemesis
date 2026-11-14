@@ -22,6 +22,7 @@ RUN apt-get update && \
         ffuf \
         dalfox \
         arjun \
+        wafw00f \
         trufflehog \
         httpx-toolkit \
         katana \
@@ -45,6 +46,16 @@ RUN ln -sf /usr/bin/httpx-toolkit /usr/local/bin/httpx && \
 # --- CLI de IA: OpenCode (backend DeepSeek) ---
 RUN curl -fsSL https://opencode.ai/install | bash
 ENV PATH="/root/.opencode/bin:${PATH}"
+
+# --- Navegador REAL headless (Playwright) + servidor MCP de Playwright ---
+# Da al agente un navegador para XSS que requiere render (DOM-based / almacenado) y para
+# interactuar con un chatbot/SPA como un usuario. El acotado al host autorizado se impone
+# en tiempo de ejecución con --allowed-origins (ver agent.sh), no aquí.
+# AGENT_BROWSER=1 es el marcador que agent.sh usa para saber que la imagen SÍ trae navegador
+# (con la imagen vieja, sin esta env, el agente corre sin navegador: cambio retrocompatible).
+RUN npm install -g @playwright/mcp@0.0.41 playwright@1.56.0 && \
+    npx -y playwright@1.56.0 install --with-deps chromium
+ENV AGENT_BROWSER=1
 
 # garak (escáner LLM) NO se hornea: arrastra PyTorch (~6.7GB). Se instala
 # on-demand en llm-scan.sh, solo cuando se prueba un chatbot (fase gateada).
