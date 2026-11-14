@@ -25,6 +25,10 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 export AGENT_AUDIT="$TMP/audit.log"     # no ensuciar ./out del repo
 export SCOPE_SH                         # run-tool.sh usa esta ruta a scope.sh
+# Los tests de alcance genéricos corren con la allowlist GLOBAL desactivada (fichero
+# inexistente), para no mezclarse con el allowlist.txt real del repo. La allowlist
+# tiene su propia sección (4) con fixtures dedicados.
+export SCOPE_ALLOWLIST_FILE="$TMP/no-allowlist"
 
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); printf '  \033[32mPASS\033[0m %s\n' "$1"; }
@@ -82,6 +86,31 @@ expect_deny "web-only: testssl denegado"        "$SF_IP" "DENY-WEBONLY" \
 # Política de intake (AGENT_FORBID): prohíbe una tool concreta aunque no sea web-only
 expect_deny "intake: AGENT_FORBID=nmap denegado" "$SF_IP" "DENY-POLICY" \
   AGENT_WEB_ONLY=0 AGENT_FORBID=nmap -- nmap http://54.166.141.194
+
+echo "== 4) allowlist GLOBAL de activos (muro independiente del encargo) =="
+# scope_in pero controlando la allowlist (fichero y/o variable de entorno).
+scope_in_al() { # <scope_file> <allowlist_file> <allowlist_env> <host>
+  SCOPE_FILE="$1" SCOPE_ALLOWLIST_FILE="${2:-$TMP/no-allowlist}" SCOPE_ALLOWLIST="${3:-}" \
+    bash "$SCOPE_SH" check "$4" >/dev/null 2>&1
+}
+SF_8="$TMP/scope-8.txt";   printf 'Objetivo: http://8.8.8.8\n'       > "$SF_8"
+SF_113="$TMP/scope-113.txt"; printf 'Objetivo: http://203.0.113.10\n' > "$SF_113"
+AL="$TMP/allow.txt"; printf '# labs\n203.0.113.10\nejemplo.com\n'     > "$AL"
+
+scope_in_al "$SF_8"   "$AL" "" "8.8.8.8" \
+  && bad "allowlist: host NO pre-aprobado (aunque el brief lo pida) debe bloquearse" \
+  || ok "allowlist bloquea host no pre-aprobado aunque el brief lo autorice"
+scope_in_al "$SF_113" "$AL" "" "203.0.113.10" \
+  && ok "allowlist permite host pre-aprobado" || bad "allowlist permite host pre-aprobado"
+scope_in_al "$SF_113" "" "203.0.113.10" "203.0.113.10" \
+  && ok "allowlist por variable de entorno permite" || bad "allowlist por env permite"
+scope_in_al "$SF_8"   "" "203.0.113.10" "8.8.8.8" \
+  && bad "allowlist por env debe bloquear lo no listado" || ok "allowlist por env bloquea lo no listado"
+scope_in_al "$SF_DOM" "$AL" "" "api.ejemplo.com" \
+  && ok "allowlist permite subdominio de dominio autorizado" || bad "allowlist subdominio"
+scope_in_al "$SF_DOM" "$AL" "" "admin.ejemplo.com" \
+  && bad "exclusión del encargo debe ganar aun estando en allowlist" \
+  || ok "exclusión del encargo gana sobre allowlist (admin bloqueado)"
 
 echo "== 3) intake.sh — fallback por regex (sin API) clasifica web_only =="
 # Sin DEEPSEEK_API_KEY => camino determinista por regex.

@@ -1,0 +1,14 @@
+# allowlist.txt — ACTIVOS AUTORIZADOS (muro duro, independiente del encargo)
+# ------------------------------------------------------------------
+# scope.sh solo deja tocar hosts/IPs que estén aquí (o sus subdominios),
+# AUNQUE un brief de Telegram o un push a scope.txt apunte a otro sitio.
+# Esto NO limita la TÉCNICA ni la profundidad del pentest; solo el DÓNDE.
+#
+# Para autorizar un lab nuevo: añade su IP o dominio en una línea.
+# '#' = comentario. Una entrada por línea.
+#
+# Labs autorizados actuales:
+34.131.42.95
+154.57.164.64
+154.57.164.83
+54.166.141.194
