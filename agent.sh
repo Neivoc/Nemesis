@@ -262,6 +262,12 @@ REGLAS OPERATIVAS (fiabilidad — OBLIGATORIAS):
   hallazgo y ve AÑADIENDO cada hallazgo conforme avanzas. NO dejes el informe para el final.
   Si te quedas sin presupuesto de pasos, report.md DEBE existir ya con lo encontrado: un
   informe parcial vale infinitamente más que ninguno. Reescríbelo/complétalo al terminar.
+- SIEMPRE ESCRIBE report.md ANTES DE TERMINAR, PASE LO QUE PASE (regla innegociable): aunque
+  el sitio sea estático, aunque NO encuentres nada, aunque algo te bloquee. Un informe "SIN
+  HALLAZGOS SIGNIFICATIVOS" es un resultado VÁLIDO y esperado: en ese caso escribe report.md
+  con el alcance evaluado, QUÉ probaste (clases/endpoints revisados) y la conclusión de que no
+  hallaste vulnerabilidades, más 'Limitaciones' si aplica. NUNCA termines tu turno sin dejar
+  report.md escrito: terminar sin informe es el ÚNICO fallo inaceptable.
 - TOOLS LENTAS: algunas tools (p.ej. nuclei) pueden cortarse por timeout del shell. Si una
   se corta, NO la repitas en bucle: continúa con pruebas manuales vía 'http' y documenta.
 - SI TE BLOQUEAN (bloqueo de IP por intentos, rate-limit/429, WAF que no evades, captcha,
@@ -285,7 +291,11 @@ EOF
 echo "[agent] agente autónomo contra $TARGET (modelo $MODEL)" >&2
 # Modo agéntico: tools HABILITADAS (sin PLAN_MODE). El agente usa su tool de shell
 # para invocar run-tool.sh y su tool de escritura para generar report.md.
-opencode run "$MISSION" --model "$MODEL"
+# --auto: auto-aprueba permisos no denegados explícitamente. En CI no hay nadie que apruebe,
+# así que sin esto OpenCode AUTO-RECHAZA acciones del agente (leer out/policy.env, rutas del
+# navegador, etc.) y el agente se queda a medias. La contención real sigue siendo run-tool.sh
+# (scope/allowlist) + el contenedor efímero, no el sistema de permisos de OpenCode.
+opencode run "$MISSION" --model "$MODEL" --auto
 
 if [[ ! -s "$REPORT" ]] || [[ -z "$(tr -d '[:space:]' < "$REPORT")" ]]; then
   # Red de seguridad: el agente terminó sin dejar informe. Generamos uno PARCIAL con la
