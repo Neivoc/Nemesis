@@ -1,0 +1,30 @@
+name: tests
+
+# Pruebas del MURO DURO de prohibiciones (scope / allowlist / web-only / intake).
+# Son bash deterministas: no necesitan Docker, API ni red. Corren en cada push/PR
+# que toque la lógica de guardarraíles, para que "no hagas X" no se rompa por error.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - scope.sh
+      - intake.sh
+      - tools/run-tool.sh
+      - tests/**
+      - .github/workflows/tests.yml
+  pull_request:
+    paths:
+      - scope.sh
+      - intake.sh
+      - tools/run-tool.sh
+      - tests/**
+  workflow_dispatch: {}
+
+jobs:
+  guardrails:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Guardarraíles (scope, allowlist, web-only, intake)
+        run: bash tests/guardrails.sh

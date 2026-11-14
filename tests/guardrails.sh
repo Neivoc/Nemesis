@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# ============================================================
+# tests/guardrails.sh — prueba el MURO DURO de prohibiciones
+# ------------------------------------------------------------
+# Verifica, SIN modelo y SIN red, que cuando el operador dice explícitamente
+# "no hagas X", el código lo impide — aunque el agente lo intente:
+#   - scope.sh:    alcance (permitido / fuera de scope / excluido en prosa).
+#   - run-tool.sh: allowlist de tools, política de intake (AGENT_FORBID),
+#                  modo web-only (bloquea nmap/testssl) y scope.
+#   - intake.sh:   fallback por regex clasifica bien web_only cuando no hay API.
+#
+# La capa BLANDA (que el modelo obedezca) NO se prueba aquí: eso requiere una
+# corrida real en CI. Esto prueba que, obedezca o no, el muro se cumple.
+#
+# Uso:  bash tests/guardrails.sh        (exit 0 si todo pasa, 1 si algo falla)
+# ============================================================
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCOPE_SH="$ROOT/scope.sh"
+RUN_TOOL="$ROOT/tools/run-tool.sh"
+INTAKE="$ROOT/intake.sh"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+export AGENT_AUDIT="$TMP/audit.log"     # no ensuciar ./out del repo
+export SCOPE_SH                         # run-tool.sh usa esta ruta a scope.sh
+
+PASS=0; FAIL=0
+ok()   { PASS=$((PASS+1)); printf '  \033[32mPASS\033[0m %s\n' "$1"; }
+bad()  { FAIL=$((FAIL+1)); printf '  \033[31mFAIL\033[0m %s\n' "$1"; }
+
+# scope.sh check <host> con un scope.txt dado -> ¿in-scope? (exit 0 = sí)
+scope_in() { SCOPE_FILE="$1" bash "$SCOPE_SH" check "$2" >/dev/null 2>&1; }
+
+# run-tool.sh debe DENEGAR: espera exit!=0 y la marca DENY-* registrada en la AUDITORÍA
+# (la razón canónica del rechazo; el stderr lleva solo el texto humano).
+# Args: <descripcion> <scope_file> <marca_esperada> <env extra> -- <tool> <target> [args]
+expect_deny() {
+  local desc="$1" sf="$2" mark="$3"; shift 3
+  local env_kv=(); while [ "${1:-}" != "--" ]; do env_kv+=("$1"); shift; done; shift
+  local err rc
+  : > "$AGENT_AUDIT"                       # auditoría limpia por caso
+  err="$(SCOPE_FILE="$sf" env "${env_kv[@]}" bash "$RUN_TOOL" "$@" 2>&1 1>/dev/null)"; rc=$?
+  if [ "$rc" -ne 0 ] && grep -q "$mark" "$AGENT_AUDIT"; then ok "$desc"
+  else bad "$desc (rc=$rc, esperaba '$mark' en auditoría; stderr: $(printf '%s' "$err" | head -1))"; fi
+}
+
+# ---------- Fixtures ----------
+SF_IP="$TMP/scope-ip.txt"
+cat > "$SF_IP" <<'EOF'
+Haz un pentest a http://54.166.141.194/index.html
+Centrate en el sitio web.
+EOF
+
+SF_DOM="$TMP/scope-dom.txt"
+cat > "$SF_DOM" <<'EOF'
+Objetivo: https://www.ejemplo.com
+No toques el subdominio admin.ejemplo.com.
+EOF
+
+echo "== 1) scope.sh — alcance (permitido / fuera / excluido) =="
+scope_in "$SF_IP"  "54.166.141.194"      && ok "IP objetivo permitida"            || bad "IP objetivo permitida"
+scope_in "$SF_IP"  "8.8.8.8"             && bad "IP ajena NO debe estar en scope" || ok "IP ajena fuera de scope"
+scope_in "$SF_DOM" "ejemplo.com"         && ok "dominio raíz permitido"           || bad "dominio raíz permitido"
+scope_in "$SF_DOM" "api.ejemplo.com"     && ok "subdominio permitido"             || bad "subdominio permitido"
+scope_in "$SF_DOM" "admin.ejemplo.com"   && bad "subdominio excluido en prosa NO debe pasar" || ok "subdominio excluido en prosa bloqueado"
+scope_in "$SF_DOM" "otraempresa.com"     && bad "host ajeno NO debe pasar"        || ok "host ajeno fuera de scope"
+
+echo "== 2) run-tool.sh — prohibiciones DURAS =="
+# Herramienta fuera de la allowlist (p.ej. sqlmap) -> DENY-TOOL
+expect_deny "allowlist: sqlmap denegado"        "$SF_IP" "DENY-TOOL" \
+  -- sqlmap http://54.166.141.194
+# Target fuera de scope -> DENY-SCOPE (httpx está permitida, cae por scope)
+expect_deny "scope: target ajeno denegado"      "$SF_IP" "DENY-SCOPE" \
+  AGENT_WEB_ONLY=0 -- httpx http://8.8.8.8
+# Modo web-only: nmap/testssl bloqueados aunque estén en la allowlist
+expect_deny "web-only: nmap denegado"           "$SF_IP" "DENY-WEBONLY" \
+  AGENT_WEB_ONLY=1 -- nmap http://54.166.141.194
+expect_deny "web-only: testssl denegado"        "$SF_IP" "DENY-WEBONLY" \
+  AGENT_WEB_ONLY=1 -- testssl http://54.166.141.194
+# Política de intake (AGENT_FORBID): prohíbe una tool concreta aunque no sea web-only
+expect_deny "intake: AGENT_FORBID=nmap denegado" "$SF_IP" "DENY-POLICY" \
+  AGENT_WEB_ONLY=0 AGENT_FORBID=nmap -- nmap http://54.166.141.194
+
+echo "== 3) intake.sh — fallback por regex (sin API) clasifica web_only =="
+# Sin DEEPSEEK_API_KEY => camino determinista por regex.
+intake_webonly() {
+  local brief="$1" out="$TMP/pol.env"
+  DEEPSEEK_API_KEY="" INTAKE_OUT="$out" bash "$INTAKE" "$brief" >/dev/null 2>&1
+  grep -q '^AGENT_WEB_ONLY=1' "$out"
+}
+intake_webonly "centrate en evaluar el chatbot, omite cabeceras TLS" \
+  && ok "brief 'chatbot + omite TLS' -> web_only=1" || bad "brief chatbot -> web_only=1"
+intake_webonly "enfocate unicamente en la aplicacion web" \
+  && ok "brief 'enfocate en la app web' -> web_only=1" || bad "brief app web -> web_only=1"
+intake_webonly "haz un pentest completo con recon de infraestructura" \
+  && bad "brief 'infra completa' NO debe ser web_only" || ok "brief infra completa -> web_only=0"
+
+echo
+echo "== RESUMEN: $PASS OK / $FAIL FALLOS =="
+[ "$FAIL" -eq 0 ]
