@@ -1,23 +1,19 @@
 # allowlist.txt — ACTIVOS AUTORIZADOS (muro duro, independiente del encargo)
 # ==================================================================
-# ESTADO ACTUAL: DESACTIVADA (a petición del operador).
-# El control de alcance se lleva en el chatbot de Telegram:
-#   - solo tu chat_id puede dar órdenes al bot, y
-#   - cada escaneo exige tu confirmación explícita (botón ✅ Lanzar).
-# Con la allowlist vacía, se escaneará el host que CONFIRMES en Telegram.
-# (El agente igual queda atado por el scope del encargo al host confirmado:
-#  no se sale de ahí. La allowlist solo decidía QUÉ hosts puedes confirmar.)
+# REACTIVADA por seguridad: con la allowlist libre, una corrida real alcanzó un
+# sistema de producción de un tercero (campuscontent.nebraska.edu). Solo se permiten
+# los activos listados abajo (o sus subdominios / rangos). NO limita la técnica, solo
+# el DÓNDE. Cualquier otro host se bloquea en el paso de scope, antes de tocar nada.
 #
-# ------------------------------------------------------------------
-# PARA REACTIVAR EL MURO: descomenta/añade entradas abajo. No hace falta
-# llenar IPs a mano; una línea cubre mucho:
+# Para añadir un activo AUTORIZADO (que tengas permiso por escrito de probar), pon
+# una línea. No hace falta llenar IPs a mano; una línea cubre mucho:
 #   - Rango CIDR:  10.0.0.0/8     192.168.0.0/16
 #   - Dominio:     miempresa.com  (cubre el dominio y TODOS sus subdominios)
 #   - IP suelta:   203.0.113.10
 # '#' = comentario. Una entrada por línea.
 #
-# Labs que usaste (déjalos como referencia; descomenta para volver a limitar):
-# 34.131.42.95
-# 154.57.164.64
-# 154.57.164.83
-# 54.166.141.194
+# Labs autorizados actuales:
+34.131.42.95
+154.57.164.64
+154.57.164.83
+54.166.141.194
