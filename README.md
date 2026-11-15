@@ -134,6 +134,17 @@ de esperados según madures las skills.
 
 ---
 
+## Versiones pinneadas (reproducibilidad — A TENER EN CUENTA)
+Para que la imagen no cambie sola al reconstruirla, estas versiones están **FIJADAS** en el
+`Dockerfile`. No las cambies "a la ligera": súbelas **a propósito** y re-valida con una corrida.
+- **OpenCode `1.19.5`** — `agent.sh` usa `opencode run --auto` (auto-aprueba permisos en CI;
+  existe en 1.19.5). Si subes de versión, confirma que `--auto` sigue igual.
+- **Playwright `1.56.0`** y **`@playwright/mcp` `0.0.41`** — navegador headless. Hoy el navegador
+  está **detrás de un opt-in** (`AGENT_BROWSER_MCP=1`, apagado por defecto) por un bug del MCP.
+- **Imagen** `docker.io/ares001/kali-linuxia:v1.5.0` — referenciada en los workflows.
+
+> Cambiar el `Dockerfile` **no** afecta a la imagen que ya corre; solo aplica al **reconstruir**.
+
 ## Build + push a Docker Hub (con tag versionado)
 ```bash
 docker build -t ares001/kali-linuxia:v1.4.1 .

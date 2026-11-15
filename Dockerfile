@@ -44,7 +44,10 @@ RUN ln -sf /usr/bin/httpx-toolkit /usr/local/bin/httpx && \
     ln -sf /usr/bin/testssl /usr/local/bin/testssl.sh
 
 # --- CLI de IA: OpenCode (backend DeepSeek) ---
-RUN curl -fsSL https://opencode.ai/install | bash
+# Versión PINNEADA (fija) para reproducibilidad: 'agent.sh' usa 'opencode run --auto', que
+# existe en 1.19.5. Sin fijar, un rebuild futuro cogería "la última" y ese flag podría cambiar
+# y romper el pipeline. Para subir de versión: cambia el número aquí a propósito y revisa --auto.
+RUN curl -fsSL https://opencode.ai/install | bash -s -- --version 1.19.5
 ENV PATH="/root/.opencode/bin:${PATH}"
 
 # --- Navegador REAL headless (Playwright) + servidor MCP de Playwright ---
