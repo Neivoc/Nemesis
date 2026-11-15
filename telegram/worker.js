@@ -397,6 +397,8 @@ async function sendHelp(env, send) {
     "   – ⚙️ Perfil (rápido / profundo / solo web / chatbot / VDP-seguro)\n" +
     "   – 💬 Responder a la tarjeta con NOTAS para que el agente las tenga en cuenta.\n" +
     "• 📋 Objetivos: ver, añadir o quitar dominios autorizados (con confirmación).\n" +
+    "• Alcance multi-host por escaneo: añade una línea «alcance: a.com, *.b.com, 10.0.0.0/24» " +
+    "en el encargo (o en las notas) y ESE escaneo podrá tocar esos hosts. Es efímero, no toca el repo.\n" +
     "• 🗂️ Historial / 📊 Estado: últimos pentests y qué corre ahora.\n" +
     "• Al terminar cada corrida te llegan el informe y botones [Verificar]/[Escalar] por hallazgo.\n\n" +
     "🛡️ Alcance autorizado ahora mismo:\n" + scope + "\n\n" +

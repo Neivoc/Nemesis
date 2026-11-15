@@ -158,6 +158,16 @@ El bot `telegram/worker.js` (Cloudflare Worker) es la consola de mando. Menú:
 > El target siempre se **revalida en código** (`scope.sh` + `allowlist.txt`) en el workflow: ni las
 > notas ni la URL libre pueden sacar el escaneo del alcance autorizado.
 
+### Alcance multi-host por escaneo (efímero)
+Para un proyecto con varios dominios, en vez de cocer nada en el repo, añade una línea **`alcance:`**
+en el encargo (o en las notas del bot):
+```
+target: https://app.cliente-x.com/login
+alcance: api.cliente-x.com, *.staging.cliente-x.com, 10.20.0.0/24, otrodominio.io
+```
+`scope.sh` autoriza **solo para ese escaneo** esos hosts (dominio+subdominios, `*.dom`, IP o CIDR);
+cualquier otro host se descarta. No se commitea nada: el alcance se **indica**, no vive en el repo.
+
 ## Acciones por hallazgo en Telegram (botones)
 Al terminar una corrida, el bot manda un mensaje con botones **[🔍 Verificar #N] [⬆️ Escalar #N]**
 por cada hallazgo de `out/findings.json`. Al pulsarlos, el Worker **relee** ese hallazgo del

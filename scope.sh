@@ -95,6 +95,28 @@ _host_rules() {
   done < "$SCOPE_FILE"
 }
 
+# --- ALCANCE POR-ESCANEO (efímero): línea 'alcance:'/'scope:'/'in-scope:' con una
+#     LISTA separada por comas/espacios de dominios, IPs, CIDR o '*.dominio'. Vive en el
+#     ENCARGO (no en el repo): así se indica el alcance de cada proyecto sin cocer nada.
+#     Ej: 'alcance: a.com, *.b.com, 10.0.0.0/24'
+_scan_scope() {
+  grep -iE '^[[:space:]]*(alcance|scope|in-scope)[[:space:]]*:' "$SCOPE_FILE" 2>/dev/null \
+    | sed -E 's/^[[:space:]]*(alcance|scope|in-scope)[[:space:]]*://I' \
+    | tr ',' ' ' | tr -s '[:space:]' '\n' \
+    | while IFS= read -r tok; do [[ -n "$tok" ]] && printf '%s\n' "$tok"; done
+}
+
+# --- ¿el host casa con una entrada permitida? (dominio+subdominios, IP, CIDR o '*.dom') ---
+_match_allow() {
+  local host="$1" entry="$2" eh
+  if [[ "$entry" == */* && "$entry" =~ ^[0-9.]+/[0-9]+$ ]]; then
+    _ip_in_cidr "$host" "$entry"; return $?
+  fi
+  entry="${entry#\*.}"                              # '*.b.com' -> 'b.com'
+  eh="$(_host_from "$entry")"
+  [[ -n "$eh" && ( "$host" == "$eh" || "$host" == *".$eh" ) ]]
+}
+
 # --- URL del objetivo: una línea 'target:'/'objetivo:' que CONTENGA una URL, o la
 #     primera URL del texto. (Una línea 'OBJETIVO:' en prosa sin URL NO cuenta.) ---
 _target_url() {
@@ -106,11 +128,13 @@ _target_url() {
   printf '%s' "$u"
 }
 
-# --- Hosts PERMITIDOS: dominio del target + reglas 'allow' sueltas ---
+# --- Hosts PERMITIDOS: target + reglas 'allow' sueltas + alcance: por-escaneo ---
+# Se emiten EN CRUDO (dominio/IP/CIDR/'*.dom'); _match_allow normaliza al comparar.
 _allow_hosts() {
   local t h; t="$(_target_url)"
   [[ -n "$t" ]] && { _reg_domain "$t"; echo; }
   _host_rules | grep -v '^!' | while IFS= read -r h; do [[ -n "$h" ]] && { _reg_domain "$h"; echo; }; done
+  _scan_scope
 }
 
 # --- ALLOWLIST GLOBAL de activos autorizados (muro duro, INDEPENDIENTE del encargo) ---
@@ -169,11 +193,10 @@ in_scope() {
     [[ "$host" == "$eh" || "$host" == *".$eh" ]] && return 1
   done < <(_deny_hosts)
 
-  # 2) PERMITIDOS (dominio y subdominios).
+  # 2) PERMITIDOS (target + reglas allow + alcance: por-escaneo; dominio/subdominios, IP o CIDR).
   while IFS= read -r e || [[ -n "$e" ]]; do
     [[ -z "$e" ]] && continue
-    eh="$(_host_from "$e")"
-    [[ "$host" == "$eh" || "$host" == *".$eh" ]] && return 0
+    _match_allow "$host" "$e" && return 0
   done < <(_allow_hosts)
   return 1
 }
