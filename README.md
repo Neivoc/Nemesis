@@ -145,6 +145,19 @@ Para que la imagen no cambie sola al reconstruirla, estas versiones están **FIJ
 
 > Cambiar el `Dockerfile` **no** afecta a la imagen que ya corre; solo aplica al **reconstruir**.
 
+## Consola de Telegram (menú del bot)
+El bot `telegram/worker.js` (Cloudflare Worker) es la consola de mando. Menú:
+- **🎯 Nuevo escaneo** — elige un objetivo de la allowlist con un botón (o "URL libre"). Antes de
+  lanzar puedes: **⚙️ Perfil** (rápido / profundo / solo web / chatbot / VDP-seguro, que orienta la
+  política vía intake) y **💬 contexto adicional** (respondes a la tarjeta de confirmación con notas
+  —p.ej. "el login está en /admin"— y se añaden al encargo que lee el agente). Todo stateless.
+- **📋 Objetivos** — ver / **añadir** / **quitar** dominios autorizados (`allowlist.txt`) desde el
+  chat, con confirmación. El Worker commitea el cambio vía GitHub Contents API (no dispara escaneo).
+- **🗂️ Historial / 📊 Estado** — últimos pentests y qué corre ahora (requiere `Actions: Read` en el PAT).
+- **❓ Ayuda / Alcance** — muestra la allowlist vigente y las reglas de uso.
+> El target siempre se **revalida en código** (`scope.sh` + `allowlist.txt`) en el workflow: ni las
+> notas ni la URL libre pueden sacar el escaneo del alcance autorizado.
+
 ## Acciones por hallazgo en Telegram (botones)
 Al terminar una corrida, el bot manda un mensaje con botones **[🔍 Verificar #N] [⬆️ Escalar #N]**
 por cada hallazgo de `out/findings.json`. Al pulsarlos, el Worker **relee** ese hallazgo del
