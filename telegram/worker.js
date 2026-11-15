@@ -14,6 +14,9 @@
 
 const TG = (token, method) => `https://api.telegram.org/bot${token}/${method}`;
 const BRIEF_MARK = "📝 Encargo:\n";
+// Marcador del hallazgo dentro de la tarjeta de confirmación de "escalar" (para releerlo
+// de forma stateless al pulsar ✅, igual que BRIEF_MARK con el flujo de lanzar).
+const FIND_MARK = "🎯 Hallazgo:\n";
 
 const MENU_KB = {
   inline_keyboard: [
@@ -73,6 +76,40 @@ async function handle(update, env) {
         : "❌ No pude disparar el pentest. Revisa GH_TOKEN (Contents:write) y REPO.");
     }
     if (data === "cancel") return editMsg(env, mid, "❌ Cancelado. No se lanzó nada.");
+
+    // ----- Fase 2: acciones por hallazgo (v:<id> verificar, e:<id> escalar) -----
+    // El hallazgo se RELEE del texto del propio mensaje (stateless, sin base de datos).
+    if (data.startsWith("v:") || data.startsWith("e:")) {
+      const id = data.slice(2);
+      const f = parseFinding(cq.message?.text || "", id);
+      if (!f) return editMsg(env, mid, `⚠️ No pude releer el hallazgo #${id}. Relanza el pentest o usa /status.`);
+      if (data.startsWith("e:")) {
+        // Escalar es más agresivo -> doble check (como el lanzamiento normal).
+        return editMsg(env, mid,
+          `⚠️ Escalar #${id}: pruebas más intensas sobre un hallazgo YA detectado ` +
+          `(sin DoS/stress ni destrucción de datos, solo lo necesario para demostrar impacto).\n\n` +
+          FIND_MARK + f.line + "\n\n¿Confirmas el escalado?",
+          { reply_markup: { inline_keyboard: [[
+            { text: "✅ Confirmar escalado", callback_data: `eg:${id}` },
+            { text: "❌ Cancelar", callback_data: "cancel" },
+          ]] } });
+      }
+      // Verificar: confirmar un hallazgo es de bajo impacto -> lanza directo.
+      const ok = await dispatch(env, followupBrief("verificar", id, f), f.url);
+      return editMsg(env, mid, ok
+        ? `🔍 Verificando #${id}: ${f.titulo}\nTe mando el resultado aquí al terminar.`
+        : "❌ No pude lanzar la verificación. Revisa GH_TOKEN (Contents:write) y REPO.");
+    }
+    if (data.startsWith("eg:")) {
+      const id = data.slice(3);
+      const f = parseFinding(cq.message?.text || "", id, FIND_MARK);
+      if (!f) return editMsg(env, mid, `⚠️ No pude releer el hallazgo #${id} para escalar.`);
+      const ok = await dispatch(env, followupBrief("escalar", id, f), f.url);
+      return editMsg(env, mid, ok
+        ? `⬆️ Escalando #${id}: ${f.titulo}\nTe mando el resultado aquí al terminar.`
+        : "❌ No pude lanzar el escalado. Revisa GH_TOKEN (Contents:write) y REPO.");
+    }
+
     if (data === "new") return send("✍️ Envíame el objetivo: la URL y qué quieres (p.ej. 'solo la app web, alto impacto').");
     if (data === "history") return sendHistory(env, send);
     if (data === "status") return sendStatus(env, send);
@@ -112,6 +149,49 @@ function extractBrief(text) {
   const j = b.indexOf("\n\n¿Lanzo el escaneo?");
   if (j >= 0) b = b.slice(0, j);
   return b.trim();
+}
+
+// Relee UN hallazgo del texto de un mensaje (stateless). Dos fuentes:
+//  - lista de acciones (líneas "#<id> [sev] titulo — url"): busca la línea de ese id.
+//  - tarjeta de confirmación de escalado: la línea va tras FIND_MARK.
+// Devuelve {id, line, titulo, url} o null si no puede.
+function parseFinding(text, id, mark) {
+  let line = null;
+  if (mark) {
+    const i = text.indexOf(mark);
+    if (i >= 0) line = (text.slice(i + mark.length).split("\n\n")[0] || "").trim();
+  } else {
+    // ^#<id> al principio de línea, con límite de palabra (evita que #1 cace #10).
+    const re = new RegExp("^#" + id + "\\b.*$", "m");
+    const mm = text.match(re);
+    if (mm) line = mm[0].trim();
+  }
+  if (!line) return null;
+  const um = line.match(/https?:\/\/[^\s]+/i);
+  if (!um) return null;
+  const url = um[0];
+  let titulo = line;
+  const rb = line.indexOf("] ");          // tras "[severidad] "
+  if (rb >= 0) titulo = line.slice(rb + 2);
+  titulo = titulo.replace(url, "").replace(/\s*[—–-]\s*$/, "").trim() || `hallazgo #${id}`;
+  return { id, line, titulo, url };
+}
+
+// Encargo de SEGUIMIENTO dirigido a un solo hallazgo. Va como brief de un telegram-scan
+// normal: scope.sh saca el target de la línea 'target:' y valida el host en la allowlist.
+function followupBrief(action, id, f) {
+  const instruccion = action === "escalar"
+    ? "ESCALA el impacto de este hallazgo YA detectado con las técnicas necesarias, SIN re-escanear " +
+      "todo el objetivo y SIN DoS/stress ni destrucción/manipulación de datos (solo lo necesario para demostrar impacto)."
+    : "VERIFICA si este hallazgo YA detectado es real, con una PoC mínima y NO destructiva. No re-escanees todo el objetivo.";
+  return (
+    `Seguimiento dirigido (${action}) del hallazgo #${id}.\n` +
+    `target: ${f.url}\n` +
+    `Hallazgo: ${f.titulo}\n` +
+    `Instrucción: ${instruccion}\n` +
+    `Céntrate SOLO en este hallazgo y su componente. Escribe report.md con el resultado ` +
+    `(confirmado / no reproducible) y la PoC en crudo.`
+  );
 }
 
 function sendMenu(env, send) {
@@ -200,8 +280,8 @@ function api(env, method, body) {
     body: JSON.stringify(body),
   });
 }
-function editMsg(env, message_id, text) {
-  return api(env, "editMessageText", { chat_id: env.CHAT_ID, message_id, text, disable_web_page_preview: true });
+function editMsg(env, message_id, text, extra = {}) {
+  return api(env, "editMessageText", { chat_id: env.CHAT_ID, message_id, text, disable_web_page_preview: true, ...extra });
 }
 function setCommands(env) {
   return api(env, "setMyCommands", {

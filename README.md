@@ -145,6 +145,17 @@ Para que la imagen no cambie sola al reconstruirla, estas versiones están **FIJ
 
 > Cambiar el `Dockerfile` **no** afecta a la imagen que ya corre; solo aplica al **reconstruir**.
 
+## Acciones por hallazgo en Telegram (botones)
+Al terminar una corrida, el bot manda un mensaje con botones **[🔍 Verificar #N] [⬆️ Escalar #N]**
+por cada hallazgo de `out/findings.json`. Al pulsarlos, el Worker **relee** ese hallazgo del
+texto del mensaje (stateless, sin base de datos) y dispara un **seguimiento dirigido** a ese solo
+hallazgo (un `telegram-scan` normal con un encargo enfocado):
+- **Verificar**: lanza directo; confirma si el hallazgo es real con PoC mínima y no destructiva.
+- **Escalar**: pide **confirmar** (✅) antes de lanzar; pruebas más intensas, sin DoS/stress ni
+  destrucción de datos. El host del hallazgo se **revalida contra `allowlist.txt`** antes de tocarlo.
+> ⚠️ Esto requiere **re-desplegar `telegram/worker.js`** en Cloudflare (trae los handlers nuevos
+> `v:` / `e:` / `eg:`). El workflow ya manda los botones sin tocar nada más.
+
 ## Build + push a Docker Hub (con tag versionado)
 ```bash
 docker build -t ares001/kali-linuxia:v1.4.1 .
