@@ -1,24 +1,18 @@
-# allowlist.txt — ACTIVOS AUTORIZADOS (muro duro, independiente del encargo)
+# allowlist.txt — ACTIVOS AUTORIZADOS (muro duro GLOBAL, opcional)
 # ==================================================================
-# Acotada al ALCANCE del VDP de la Universidad de Nebraska + labs propios.
-# Un dominio cubre el dominio y TODOS sus subdominios. Cualquier host fuera de
-# esta lista se bloquea en el paso de scope, antes de tocar nada.
+# VACÍA A PROPÓSITO. Este repo es un CASCARÓN reutilizable: NO trae el alcance de
+# ningún proyecto cocido aquí (esos dominios/IPs hacen ruido y cambian por engagement).
 #
-# --- Alcance del VDP (nebraska.edu VDP, in-scope) ---
-nebraska.edu
-unk.edu
-unl.edu
-unomaha.edu
+# ¿Cómo se controla el alcance entonces?
+#  - Por ENCARGO: cada escaneo lleva su target (lo indicas al lanzar, desde el bot o
+#    scope.txt). scope.sh acota ESE escaneo al host del target + sus subdominios y
+#    descarta cualquier host de terceros que se descubra. Es efímero y NO se commitea.
+#  - El doble-check del bot (✅ Lanzar) + el chat_id autorizado son la puerta.
 #
-# OJO (reglas del VDP, NO las cubre la allowlist — es tu responsabilidad):
-#  - FUERA de alcance: plataformas SaaS/vendor-hosted (salvo misconfig propia de la U).
-#  - PROHIBIDO: datos/servicios médicos (UNMC, unmc.edu NO está aquí a propósito).
-#  - PROHIBIDO: DoS/stress, y nada que degrade producción o manipule/destruya datos.
+# Esta allowlist GLOBAL es un muro EXTRA y OPCIONAL: si la rellenas, NINGÚN escaneo podrá
+# tocar un host que no esté aquí, aunque el encargo lo pida (útil para fijar el alcance de
+# un engagement concreto). Vacía => no aplica (manda el target del encargo).
 #
-# --- Labs propios autorizados ---
-34.131.42.95
-154.57.164.64
-154.57.164.83
-54.166.141.194
-#
-# Para añadir otro activo AUTORIZADO: una línea (dominio / CIDR 10.0.0.0/8 / IP).
+# Rellénala solo para un engagement puntual (desde el bot: 📋 Objetivos → ➕ Añadir, o a
+# mano), una entrada por línea: dominio (cubre subdominios), IP, o CIDR (10.0.0.0/8).
+# Déjala vacía para que el cascarón quede limpio entre proyectos.
