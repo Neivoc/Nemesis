@@ -396,6 +396,15 @@ async function listRuns(env, n = 10) {
   return j.workflow_runs || [];
 }
 const emoji = (x) => x.status !== "completed" ? "⏳" : x.conclusion === "success" ? "✅" : x.conclusion === "failure" ? "❌" : "◽";
+// Etiqueta del botón 🧩 Hallazgos: objetivo + nº de corrida (contexto, no solo un número).
+function runLabel(x) {
+  let t = (x.display_title || "").replace(/^pentest\s+/i, "").trim();
+  const m = t.match(/https?:\/\/([^/\s]+)/i);
+  if (m) t = m[1];
+  if (!t || /^\(scope\.txt\)$/i.test(t)) t = "corrida";
+  if (t.length > 22) t = t.slice(0, 21) + "…";
+  return `${emoji(x)} ${t} · #${x.run_number}`;
+}
 async function sendStatus(env) {
   const runs = await listRuns(env, 10);
   if (runs === null) return send(env, "📊 No pude leer el estado. Falta permiso 'Actions: Read' en el GH_TOKEN.");
@@ -412,7 +421,7 @@ async function sendHistory(env) {
   if (runs === null) return send(env, "🗂️ No pude leer el historial. Falta permiso 'Actions: Read' en el GH_TOKEN.");
   if (!runs.length) return send(env, "🗂️ Aún no hay historial.");
   const lines = runs.map((x) => `${emoji(x)} ${(x.created_at || "").replace("T", " ").replace("Z", "").slice(0, 16)} — <a href="${x.html_url}">${h(x.display_title)}</a>`);
-  const rows = runs.filter((x) => x.status === "completed").slice(0, 8).map((x) => [{ text: `🧩 Hallazgos · #${x.run_number}`, callback_data: "acc:" + x.id }]);
+  const rows = runs.filter((x) => x.status === "completed").slice(0, 8).map((x) => [{ text: runLabel(x), callback_data: "acc:" + x.id }]);
   rows.push([{ text: "« Menú", callback_data: "menu" }]);
   return send(env, "🗂️ <b>Últimos pentests</b>:\n" + lines.join("\n"), { inline_keyboard: rows });
 }
