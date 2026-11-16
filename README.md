@@ -123,17 +123,60 @@ Al terminar, el bot manda un hallazgo por bloque (severidad en color 🔴🟠�
 
 ---
 
+## Herramientas de la imagen (Capa 1)
+La imagen (`kalilinux/kali-rolling`) trae **solo herramientas**, sin lógica de negocio. Marcas:
+✅ usable por el agente vía `run-tool.sh` (allowlist) · 🔒 presente pero restringida · 🧩 opt-in / on-demand.
+
+**Descubrimiento / superficie**
+- `subfinder` ✅ — enumeración pasiva de subdominios (multi-fuente)
+- `dnsx` ✅ — resolución y toolkit DNS
+- `crtsh` ✅ — subdominios vía crt.sh (cert transparency, por `curl`)
+- `httpx` ✅ — probing HTTP: liveness, status, título, tecnología
+- `katana` ✅ — crawler (rutas, endpoints, parámetros, JS)
+- `nmap` ✅ — puertos y servicios (bloqueado en modo solo-web)
+
+**Escáneres de vulnerabilidades**
+- `nuclei` ✅ — escáner por plantillas (templates horneadas en la imagen)
+- `dalfox` ✅ — XSS
+- `arjun` ✅ — descubrimiento de parámetros HTTP
+- `wafw00f` ✅ — fingerprint de WAF
+- `sqlmap` 🔒 — SQLi (presente, pero FUERA de la allowlist por su escritura masiva)
+- `ffuf` 🔒 — fuzzing de contenido (presente; el agente hace discovery con criterio, no a ciegas)
+
+**Auth / secretos / TLS**
+- `jwt_tool` ✅ — análisis y ataque de JWT
+- `trufflehog` ✅ — secretos en ficheros/JS
+- `testssl.sh` ✅ — TLS/cifrado (bloqueado en modo solo-web)
+
+**Cliente HTTP con sesión (vía `run-tool.sh`)**
+- `http` ✅ — request arbitrario con cookie-jar e inyección de `SCAN_AUTH_HEADER`
+- `replay` ✅ — N requests en paralelo (race conditions), tope 100
+- `headers` ✅ — `curl -I` (cabeceras de seguridad)
+
+**LLM / navegador**
+- `garak` 🧩 — escáner de LLM (prompt injection, fuga…); NO horneado (arrastra PyTorch ~6.7 GB),
+  se instala on-demand en la fase LLM
+- **Playwright + Chromium + `@playwright/mcp`** 🧩 — navegador headless para XSS con render y para
+  chatbots/SPA; opt-in (`AGENT_BROWSER_MCP=1`, apagado por defecto por un bug del MCP)
+
+**Wordlists, utilidades y runtime**
+- `seclists` — wordlists en `/usr/share/seclists`
+- `jq`, `curl`, `git`, `python3` + `venv`, `ca-certificates`
+- **OpenCode `1.19.5`** + `nodejs`/`npm` — CLI de IA que conduce a DeepSeek
+
+> Base: `kalilinux/kali-rolling`, así que todo el arsenal de los repos de Kali está a un `apt`
+> (vía instalación bajo demanda) aunque no esté horneado.
+
 ## Versiones pinneadas (reproducibilidad)
 Fijadas en el `Dockerfile`; súbelas a propósito y re-valida con una corrida.
 - **OpenCode `1.19.5`** — `agent.sh`/`recon.sh` usan `opencode run --auto` (auto-aprueba permisos en CI).
 - **Playwright `1.56.0`** + **`@playwright/mcp` `0.0.41`** — navegador headless, **opt-in**
   (`AGENT_BROWSER_MCP=1`, apagado por defecto por un bug del MCP).
 - **Imagen** `docker.io/ares001/kali-linuxia:v1.5.0` — referenciada en los workflows.
-- **Imagen ligera + instalación bajo demanda:** la imagen trae lo esencial; `run-tool.sh` instala
-  una tool de la allowlist que falte (p.ej. `subfinder`/`dnsx`) desde los repos de Kali la primera
-  vez que se usa, auditado. No es "el agente instala lo que quiera": solo paquetes mapeados de
-  tools ya permitidas. Trade-off: menos reproducible que hornear (coge el candidato de apt), a
-  cambio de imagen ligera y cero rebuilds por tool nueva.
+- **Instalación bajo demanda:** si el agente necesita una tool de la allowlist que NO esté en la
+  imagen, `run-tool.sh` la instala desde los repos de Kali la primera vez que se usa, auditado. No
+  es "el agente instala lo que quiera": solo paquetes mapeados de tools ya permitidas. Permite
+  mantener la imagen más ligera sin perder capacidad (trade-off: menos reproducible que hornear).
 > Cambiar el `Dockerfile` **no** afecta a la imagen que ya corre; solo al **reconstruir**.
 
 ## Build + push de la imagen
