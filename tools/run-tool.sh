@@ -28,6 +28,8 @@ ts() { date -Is; }
 #    scope + auditoría. El límite sigue siendo scope.txt, no el método HTTP.
 case "$TOOL" in
   nmap|nuclei|httpx|katana|dalfox|arjun|testssl|wafw00f|trufflehog|jwt|headers|http|replay) : ;;
+  # Recon/enumeración (pasivas o ligeras): descubrimiento de subdominios y resolución DNS.
+  crtsh|subfinder|dnsx) : ;;
   *) echo "[run-tool] DENEGADO: herramienta '$TOOL' no permitida" >&2
      echo "$(ts) DENY-TOOL tool=$TOOL target=$TARGET" >> "$AUDIT"; exit 3 ;;
 esac
@@ -99,6 +101,15 @@ case "$TOOL" in
   arjun)      exec arjun -u "$TARGET" "$@" ;;
   testssl)    _hostport "$TARGET"; exec testssl.sh --quiet --color 0 "$H:${P:-443}" "$@" ;;
   wafw00f)    exec wafw00f "$TARGET" "$@" ;;
+  # --- Recon: descubrimiento de activos (pasivo/ligero) ---
+  # crt.sh (cert transparency, PASIVO: consulta una base pública, no toca el target).
+  # El agente parsea el JSON (jq '.[].name_value') para sacar subdominios.
+  crtsh)      _hostport "$TARGET"
+              exec curl -sk --max-time 40 "https://crt.sh/?q=%25.$H&output=json" "$@" ;;
+  # subfinder/dnsx (ProjectDiscovery). Si no están en la imagen, el exec falla y el agente
+  # cae a crtsh+httpx (degradación elegante). dnsx lee la lista de hosts por stdin.
+  subfinder)  _hostport "$TARGET"; exec subfinder -d "$H" -silent "$@" ;;
+  dnsx)       exec dnsx -silent "$@" ;;
   headers)    exec curl -skSIL --max-time 20 "$TARGET" "$@" ;;
   trufflehog) exec trufflehog filesystem "$TARGET" "$@" ;;   # target = ruta local
   jwt)        exec jwt_tool "$TARGET" "$@" ;;                 # target = token JWT

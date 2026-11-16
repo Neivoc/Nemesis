@@ -43,6 +43,13 @@ RUN apt-get update && \
 RUN ln -sf /usr/bin/httpx-toolkit /usr/local/bin/httpx && \
     ln -sf /usr/bin/testssl /usr/local/bin/testssl.sh
 
+# --- Recon/enumeración (ProjectDiscovery): subfinder (subdominios) + dnsx (resolución) ---
+# En su propio RUN con fallback: si no están disponibles vía apt, recon.sh degrada a crt.sh
+# (herramienta 'crtsh' por curl, siempre presente). Así un cambio de nombre NO rompe el build.
+RUN (apt-get update && apt-get install -y --no-install-recommends subfinder dnsx) \
+    || echo "WARN: subfinder/dnsx no vía apt; recon usará crt.sh (crtsh)"; \
+    apt-get clean && rm -rf /var/lib/apt/lists/*
+
 # --- CLI de IA: OpenCode (backend DeepSeek) ---
 # Versión PINNEADA (fija) para reproducibilidad: 'agent.sh' usa 'opencode run --auto', que
 # existe en 1.19.5. Sin fijar, un rebuild futuro cogería "la última" y ese flag podría cambiar

@@ -1,0 +1,135 @@
+name: recon
+
+# ============================================================
+# Fase de RECONOCIMIENTO Y ENUMERACIÓN (genérica, reutilizable).
+# Toma un dominio raíz y entrega la superficie RANKEADA por probabilidad de vuln
+# (out/recon.json + recon.md). NO explota. El alcance (dominio + subdominios + 'alcance:')
+# lo impone scope.sh. El perfil de agresividad (pasivo/estandar/ruidoso) sale del encargo.
+#
+# Disparos: manual (workflow_dispatch con 'target') o desde Telegram (repository_dispatch
+# type 'telegram-recon', con client_payload.brief que se materializa en scope.txt).
+# ============================================================
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Dominio raíz a reconocer (ej. ejemplo.edu)"
+        required: true
+      mode:
+        description: "Perfil: pasivo | estandar | ruidoso"
+        required: false
+        default: "estandar"
+  repository_dispatch:
+    types: [telegram-recon]
+
+run-name: >-
+  ${{ github.event_name == 'repository_dispatch'
+      && format('recon {0}', github.event.client_payload.target)
+      || format('recon {0}', inputs.target) }}
+
+env:
+  IMAGE: docker.io/ares001/kali-linuxia:v1.5.0
+
+jobs:
+  recon:
+    runs-on: ubuntu-latest
+    container:
+      image: docker.io/ares001/kali-linuxia:v1.5.0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Materializar scope.txt desde Telegram
+        if: github.event_name == 'repository_dispatch'
+        env:
+          BRIEF: ${{ github.event.client_payload.brief }}
+        run: |
+          printf '%s\n' "$BRIEF" > scope.txt
+          echo "scope.txt recibido:"; cat scope.txt
+
+      - name: Materializar scope.txt desde input manual
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TGT: ${{ inputs.target }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          # scope.sh saca el target de una línea 'target:' que CONTENGA una URL -> añadimos
+          # esquema si el usuario puso un dominio pelado (ejemplo.edu -> https://ejemplo.edu).
+          case "$TGT" in http://*|https://*) ;; *) TGT="https://$TGT" ;; esac
+          {
+            echo "Reconocimiento del dominio raíz."
+            echo "target: $TGT"
+            echo "Perfil: $MODE"
+          } > scope.txt
+          echo "scope.txt generado:"; cat scope.txt
+
+      - name: Leer target y directivas
+        id: scope
+        run: |
+          set -euo pipefail
+          TARGET="$(bash scope.sh target)"
+          if [ -z "$TARGET" ]; then
+            echo "::error::scope.txt no indica ningún target"; exit 1
+          fi
+          echo "Target: $TARGET"
+          bash scope.sh check "$TARGET"
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+          bash scope.sh directives > directives.txt || true
+          echo "Directivas:"; cat directives.txt
+
+      - name: Reconocimiento
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: |
+          AGENT_DIRECTIVES="$(cat directives.txt)" bash recon.sh "${{ steps.scope.outputs.target }}"
+
+      - name: Subir recon y auditoría
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recon-${{ github.run_number }}
+          path: |
+            recon.md
+            out/recon.json
+            out/subs.txt
+            out/agent-audit.log
+          if-no-files-found: ignore
+
+      - name: Enviar recon a Telegram
+        if: always()
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TARGET: ${{ steps.scope.outputs.target }}
+          STATUS: ${{ job.status }}
+          STATUS_MSG_ID: ${{ github.event.client_payload.status_msg_id }}
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          set -uo pipefail
+          if [ -z "${TG_TOKEN:-}" ] || [ -z "${TG_CHAT:-}" ]; then echo "Sin bot."; exit 0; fi
+          API="https://api.telegram.org/bot${TG_TOKEN}"
+          # Resumen: nº de activos y cuántos de prioridad alta (de recon.json).
+          NA="$(jq '.assets | length' out/recon.json 2>/dev/null || echo 0)"
+          NH="$(jq '[.assets[] | select(.prioridad=="alta")] | length' out/recon.json 2>/dev/null || echo 0)"
+          ICON="✅"; [ "${STATUS}" != "success" ] && ICON="⚠️"
+          TEXT="$(printf '<b>%s Recon finalizado · %s</b>\n%s activos · %s de prioridad ALTA' "$ICON" "${TARGET:-?}" "$NA" "$NH")"
+          SENT=0
+          if [ -n "${STATUS_MSG_ID:-}" ]; then
+            jq -nc --arg c "$TG_CHAT" --argjson m "${STATUS_MSG_ID}" --arg t "$TEXT" \
+              '{chat_id:$c, message_id:$m, text:$t, parse_mode:"HTML", disable_web_page_preview:true}' > _st.json
+            RESP="$(curl -s --max-time 30 "${API}/editMessageText" -H 'Content-Type: application/json' -d @_st.json)"
+            echo "$RESP" | jq -e '.ok' >/dev/null 2>&1 && SENT=1 || true
+          fi
+          if [ "$SENT" != "1" ]; then
+            jq -nc --arg c "$TG_CHAT" --arg t "$TEXT" \
+              '{chat_id:$c, text:$t, parse_mode:"HTML", disable_web_page_preview:true}' > _st.json
+            curl -s --max-time 30 "${API}/sendMessage" -H 'Content-Type: application/json' -d @_st.json >/dev/null || true
+          fi
+          if [ -s recon.md ]; then
+            curl -s --max-time 120 "${API}/sendDocument" \
+              -F "chat_id=${TG_CHAT}" \
+              -F "caption=Recon de ${TARGET:-?}" \
+              -F "document=@recon.md;type=text/markdown;filename=recon-${RUN_NUM}.md" \
+              >/dev/null || echo "Aviso: no se pudo enviar recon.md."
+          fi
