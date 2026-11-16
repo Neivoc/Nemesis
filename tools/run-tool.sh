@@ -28,8 +28,8 @@ ts() { date -Is; }
 #    scope + auditoría. El límite sigue siendo scope.txt, no el método HTTP.
 case "$TOOL" in
   nmap|nuclei|httpx|katana|dalfox|arjun|testssl|wafw00f|trufflehog|jwt|headers|http|replay) : ;;
-  # Recon/enumeración (pasivas o ligeras): descubrimiento de subdominios y resolución DNS.
-  crtsh|subfinder|dnsx) : ;;
+  # Recon/enumeración (pasivas o ligeras): subdominios, DNS y URLs históricas (Wayback).
+  crtsh|subfinder|dnsx|wayback) : ;;
   *) echo "[run-tool] DENEGADO: herramienta '$TOOL' no permitida" >&2
      echo "$(ts) DENY-TOOL tool=$TOOL target=$TARGET" >> "$AUDIT"; exit 3 ;;
 esac
@@ -131,6 +131,11 @@ case "$TOOL" in
   # El agente parsea el JSON (jq '.[].name_value') para sacar subdominios.
   crtsh)      _hostport "$TARGET"
               exec curl -sk --max-time 40 "https://crt.sh/?q=%25.$H&output=json" "$@" ;;
+  # Wayback Machine (CDX, PASIVO: consulta archive.org, NO el target). URLs históricas de
+  # *.dominio -> rutas/parámetros/subdominios deprecados que pueden seguir activos. El agente
+  # las parsea y prueba (con 'http', en scope) cuáles siguen respondiendo.
+  wayback)    _hostport "$TARGET"
+              exec curl -sk --max-time 60 "https://web.archive.org/cdx/search/cdx?url=*.$H/*&output=text&fl=original&collapse=urlkey&limit=10000" "$@" ;;
   # subfinder/dnsx (ProjectDiscovery). Se instalan bajo demanda si faltan (repos de Kali);
   # si ni así están, exit 4 y el agente cae a crtsh+httpx. dnsx lee la lista de hosts por stdin.
   subfinder)  _ensure subfinder subfinder || { echo "[run-tool] subfinder no disponible; usa 'crtsh'" >&2; exit 4; }

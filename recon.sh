@@ -48,19 +48,19 @@ fi
 
 case "$MODE" in
   pasivo)
-    TOOLS_LINE="crtsh, subfinder, trufflehog (sobre ./loot)"
+    TOOLS_LINE="crtsh, subfinder, wayback, trufflehog (sobre ./loot)"
     MODE_RULE="PERFIL PASIVO (OBLIGATORIO): SOLO descubrimiento pasivo. PROHIBIDO tocar los
 hosts del objetivo: nada de httpx, katana, nuclei, headers ni http contra ellos. Enumera
-subdominios (crtsh/subfinder), correlaciona con OSINT, y puntúa con las SEÑALES QUE NO
-REQUIEREN TOCAR el host (sobre todo A: nombre del subdominio, y F: contexto)." ;;
+subdominios (crtsh/subfinder) y URLs históricas (wayback), correlaciona con OSINT, y puntúa con
+las SEÑALES QUE NO REQUIEREN TOCAR el host (sobre todo A: nombre del subdominio, y F: contexto)." ;;
   ruidoso)
-    TOOLS_LINE="crtsh, subfinder, dnsx, httpx, katana, headers, wafw00f, nuclei, http, trufflehog"
+    TOOLS_LINE="crtsh, subfinder, dnsx, wayback, httpx, katana, headers, wafw00f, nuclei, http, trufflehog"
     MODE_RULE="PERFIL RUIDOSO: enumeración completa + sondeo activo. Puedes hacer brute de
 subdominios con wordlist y content discovery más agresivo. Úsalo solo porque el encargo lo
 autoriza; sigue sin ser destructivo (no explotes, no borres, no floodees)." ;;
   *)
     MODE="estandar"
-    TOOLS_LINE="crtsh, subfinder, dnsx, httpx, katana, headers, wafw00f, nuclei (ligero), http, trufflehog"
+    TOOLS_LINE="crtsh, subfinder, dnsx, wayback, httpx, katana, headers, wafw00f, nuclei (ligero), http, trufflehog"
     MODE_RULE="PERFIL ESTÁNDAR (defecto): enumeración + sondeo LIGERO y no destructivo.
 Sondea solo rutas clave (no cientos a ciegas), lee cuerpos de respuesta, no explotes." ;;
 esac
@@ -96,11 +96,17 @@ MÉTODO (sigue los módulos de la guía de abajo):
 1. Descubre subdominios de "$TARGET" con AMBAS fuentes y combínalas: 'subfinder' Y 'crtsh'
    (cada una encuentra lo que la otra no) -> ./out/subs.txt (dedup, en minúsculas, sin '*.').
 2. Liveness: quédate con los que responden (dnsx/httpx) -> ./out/live.txt. Anota CNAME
-   (posible subdomain takeover) e IP.
+   (posible subdomain takeover) e IP. CLASIFICA scope: si un host RESPONDE por HTTP es accesible
+   y PÚBLICO (objetivo válido). Si NO responde (muerto/filtrado) y además tiene naming de SISTEMA
+   INTERNO (hosc, msfc, gsfc, jpl, ops, vpn, rsa, citrix, mgmt, idp, internal, intranet, corp) o
+   resuelve a IP privada, NO lo trates como objetivo: márcalo aparte como "posible interno / fuera
+   de scope — verificar autorización" (ver scoring.md). No intentes alcanzar sistemas internos.
 3. Fingerprint: tecnología/servidor/título por host (httpx -tech-detect, headers, wafw00f).
-4. Contenido: para los hosts prometedores, crawl ligero (katana) y sondeo de rutas clave
+4. Contenido: para los hosts prometedores, crawl ligero (katana), WAYBACK ('wayback "$TARGET"' ->
+   URLs históricas: rutas, parámetros y subdominios DEPRECADOS que pueden seguir vivos; prueba con
+   'http' cuáles aún responden — un endpoint viejo activo es oro) y sondeo de rutas clave
    (/login /admin /api /swagger /graphql /actuator /.git/ /.env). Interpreta los códigos.
-5. OSINT: secretos en JS/descargas (trufflehog sobre ./loot), URLs históricas.
+5. OSINT: secretos en JS/descargas (trufflehog sobre ./loot).
 6. PRIORIZA: puntúa CADA host 0-100 con el modelo de scoring (señales A-F), ordena por score
    desc, clasifica en alta/media/baja y JUSTIFICA por qué cada uno es prometedor.
 

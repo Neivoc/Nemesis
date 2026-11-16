@@ -58,6 +58,26 @@ señales son el PISO, no el techo: si ves algo sospechoso que no está listado, 
 - No infles por ruido: un host vivo y sin ninguna señal es prioridad **baja**, no media.
 - Clasifica en **alta (≥60) / media (30–59) / baja (<30)** y ORDENA por score desc.
 
+## Posibles sistemas internos / fuera de scope (NO son objetivo)
+Regla de validación de alcance, importante en VDP/bug bounty (donde `*.dominio` incluye mucha
+infra interna NO autorizada):
+- Si un host **RESPONDE por HTTP** es accesible y **PÚBLICO** → objetivo válido, scoring normal.
+- Si un host **NO responde** (muerto/filtrado/timeout) **Y** tiene naming de **sistema interno**
+  (`hosc, msfc, gsfc, jpl, ops, vpn, rsa, citrix, owa, mgmt, idp, internal, intranet, corp, sso`
+  de operaciones) o resuelve a **IP privada** → es muy probablemente infra interna fuera de
+  alcance. NO lo rankees como objetivo: va en una lista aparte **"⚠️ posible interno / fuera de
+  scope — verificar autorización"**, y NO intentes alcanzarlo.
+Ante la duda, un host no accesible con naming sensible NO es objetivo hasta confirmar el scope del
+programa. (Un host accesible con naming "interno" pero público sí se evalúa: lo decide la llegada.)
+
+## URLs históricas (Wayback) — rutas/params/subdominios deprecados
+`wayback <dominio>` trae URLs históricas de `*.dominio` (archive.org, pasivo). Úsalas para:
+- Descubrir **rutas y endpoints viejos** (paneles, APIs, `/old/`, `/beta/`, `.action`, `.do`…).
+- Sacar **parámetros** que ya no aparecen en el HTML actual pero cuyo handler puede seguir vivo.
+- Encontrar **subdominios** no vistos por crt.sh/subfinder.
+Prueba con `http` cuáles **siguen respondiendo** hoy: un endpoint deprecado aún activo suele estar
+sin mantener → alta probabilidad de vuln. Súbelo al score del host correspondiente (señal D/F).
+
 ## Salida: out/recon.json
 Devuelve un objeto con los activos rankeados (score desc):
 ```json

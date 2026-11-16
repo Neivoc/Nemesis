@@ -25,6 +25,9 @@ Resuelve y comprueba cuáles responden por HTTP(S):
   Hazlo host a host (o pásale la lista) y quédate con los VIVOS. Guarda en `./out/live.txt`.
 - Anota el `CNAME`: un CNAME a un servicio externo sin reclamar = posible **subdomain takeover**
   (hallazgo alto por sí mismo; márcalo en señales).
+- **CLASIFICA scope:** si responde por HTTP = público (objetivo válido). Si NO responde y tiene
+  naming de sistema interno (hosc/msfc/gsfc/jpl/ops/vpn/rsa/mgmt/internal…) o IP privada → va a la
+  lista "⚠️ posible interno / fuera de scope — verificar", NO es objetivo (ver scoring.md).
 
 ## 3 · Fingerprint (tecnología)
 Por cada host vivo identifica el stack:
@@ -42,10 +45,14 @@ Entiende QUÉ hace cada host prometedor (no fuerza bruta masiva: criterio):
 - `nuclei <url>` (ligero, solo exposiciones/misconfig: tags `exposure,misconfiguration,tech`)
   para confirmar paneles, `.git`, backups, default creds, debug. No lo uses para explotar.
 
+- **`wayback <dominio>`** (Wayback Machine, pasivo) → URLs históricas de `*.dominio`: rutas,
+  parámetros y subdominios DEPRECADOS. Prueba con `http` cuáles siguen respondiendo hoy: un
+  endpoint viejo aún vivo suele estar sin mantener (alta probabilidad de vuln). Ver scoring.md.
+
 ## 5 · OSINT (contexto, opcional)
 Señales externas que suben la probabilidad:
 - `trufflehog` sobre JS/descargas ya recogidas en `./loot` (secretos).
-- URLs históricas (Wayback) si hay herramienta disponible; si no, las de katana valen.
+- Las URLs de `wayback` (módulo 4) también alimentan descubrimiento de subdominios/endpoints.
 
 ## 6 · Priorización (el entregable)
 Con todo lo anterior, PUNTÚA cada host según el modelo de scoring (ver scoring.md) y produce:
