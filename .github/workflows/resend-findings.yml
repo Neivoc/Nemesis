@@ -1,0 +1,66 @@
+name: resend-findings
+
+# ============================================================
+# Re-emite los BOTONES de hallazgos de una corrida PASADA.
+# Lo dispara el Worker de Telegram (botón 🧩 Hallazgos del historial) con
+# client_payload.run_id. Descarga el findings.json de esa corrida (ya es un
+# artifact) y manda el mensaje con botones [Verificar]/[Escalar]. La descompresión
+# la hace el contenedor (unzip+jq), no el Worker.
+# ============================================================
+
+on:
+  repository_dispatch:
+    types: [resend-findings]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  resend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar findings.json de la corrida
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.client_payload.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: _art
+          merge-multiple: true
+        continue-on-error: true
+
+      - name: Emitir botones de hallazgos a Telegram
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN: ${{ github.event.client_payload.run_id }}
+        run: |
+          set -uo pipefail
+          if [ -z "${TG_TOKEN:-}" ] || [ -z "${TG_CHAT:-}" ]; then echo "Sin bot."; exit 0; fi
+          API="https://api.telegram.org/bot${TG_TOKEN}"
+          F="$(find _art -name findings.json 2>/dev/null | head -1 || true)"
+          if [ -z "$F" ] || [ ! -s "$F" ]; then
+            curl -s --max-time 30 "${API}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" \
+              --data-urlencode "text=⚠️ No encontré hallazgos de la corrida #${RUN} (quizá expiró el artifact)." >/dev/null || true
+            exit 0
+          fi
+          NF="$(jq '.findings | length' "$F" 2>/dev/null || echo 0)"
+          if [ "${NF:-0}" -le 0 ]; then
+            curl -s --max-time 30 "${API}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" \
+              --data-urlencode "text=ℹ️ La corrida #${RUN} no tiene hallazgos estructurados." >/dev/null || true
+            exit 0
+          fi
+          PAYLOAD="$(jq -c --arg chat "$TG_CHAT" --arg run "$RUN" '
+            (.findings[:8]) as $f
+            | { chat_id: $chat, disable_web_page_preview: true,
+                text: ( "🔎 Hallazgos · run \($run) (recuperados)\n\n"
+                        + ( [ $f[] | . as $x
+                              | ( {"Crítica":"🔴","Alta":"🟠","Media":"🟡","Baja":"🔵"}[$x.severidad] // "⚪") as $em
+                              | "\($em) #\($x.id) · \($x.severidad // "?")\n\($x.titulo // "sin título")\n\($x.url // "")"
+                            ] | join("\n\n") )
+                        + "\n\nPulsa un botón para re-probar SOLO ese hallazgo." ),
+                reply_markup: { inline_keyboard: [ $f[] |
+                    [ {text:"🔍 Verificar #\(.id)",callback_data:"v:\(.id)"}, {text:"⬆️ Escalar #\(.id)",callback_data:"e:\(.id)"} ] ] }
+              }' "$F")"
+          curl -s --max-time 30 "${API}/sendMessage" -H 'Content-Type: application/json' -d "$PAYLOAD" >/dev/null \
+            && echo "Reenviados $NF hallazgos de #${RUN}." || echo "Aviso: no se pudieron enviar."
