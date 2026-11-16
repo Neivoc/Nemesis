@@ -8,10 +8,15 @@ Ejecuta las herramientas SIEMPRE vía `run-tool.sh` (scope + auditoría). El alc
 dominio objetivo **y todos sus subdominios** (scope.sh lo permite), más lo que diga `alcance:`.
 
 ## 1 · Descubrimiento de activos (subdominios)
-Enumera subdominios del dominio raíz. PASIVO primero (no toca el objetivo):
-- `crtsh <dominio>` → JSON de crt.sh (cert transparency). Parsea con `jq -r '.[].name_value' | sort -u | sed 's/^\\*\\.//'` para sacar los nombres.
-- `subfinder <dominio>` → fuentes pasivas de ProjectDiscovery (si está en la imagen).
-- Combina y deduplica ambas listas en `./out/subs.txt`.
+Enumera subdominios del dominio raíz. PASIVO (no toca el objetivo). Usa **AMBAS fuentes y
+combínalas** — no te quedes con una sola: cada una encuentra subdominios que la otra no.
+- `subfinder <dominio>` → muchas fuentes pasivas (passive DNS, OTX, etc.). Si no está en la imagen,
+  `run-tool.sh` lo **instala bajo demanda** la primera vez — úsalo igualmente, NO lo descartes.
+- `crtsh <dominio>` → crt.sh (cert transparency). Parsea y **limpia**:
+  `jq -r '.[].name_value' | tr 'A-Z' 'a-z' | sed 's/^\*\.//' | grep -F ".DOMINIO" | sort -u`
+  (quita wildcards `*.`, pasa a minúsculas y descarta lo que no sea subdominio real del raíz, p.ej.
+  `dominio.dominio` o entradas con espacios).
+- Combina subfinder + crtsh, deduplica y guarda en `./out/subs.txt`.
 
 ## 2 · Liveness (qué está vivo)
 Resuelve y comprueba cuáles responden por HTTP(S):

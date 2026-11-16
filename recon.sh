@@ -86,14 +86,15 @@ CÓMO EJECUTAR HERRAMIENTAS (regla absoluta):
 - Usa EXCLUSIVAMENTE: bash $RUNNER <tool> <target> [args]
 - Herramientas disponibles para este perfil:
     $TOOLS_LINE
-- subfinder/dnsx pueden no estar en la imagen: si 'subfinder' falla, usa 'crtsh' (crt.sh) como
-  fuente principal de subdominios; si 'dnsx' falla, comprueba liveness directo con 'httpx'.
+- subfinder/dnsx se INSTALAN bajo demanda si faltan (run-tool.sh): ÚSALOS, no los descartes.
+  Solo si la instalación fallara, cae a 'crtsh' (subdominios) y 'httpx' directo (liveness).
 - NO invoques binarios por tu cuenta: SIEMPRE vía run-tool.sh (scope + auditoría). run-tool.sh
   RECHAZARÁ targets fuera de scope o herramientas no permitidas; si te rechaza, respétalo.
 - Guarda material en ./out o ./loot (NUNCA /tmp ni rutas absolutas; el sandbox las rechaza).
 
 MÉTODO (sigue los módulos de la guía de abajo):
-1. Descubre subdominios de "$TARGET" (crtsh/subfinder) -> ./out/subs.txt (dedup, sin '*.').
+1. Descubre subdominios de "$TARGET" con AMBAS fuentes y combínalas: 'subfinder' Y 'crtsh'
+   (cada una encuentra lo que la otra no) -> ./out/subs.txt (dedup, en minúsculas, sin '*.').
 2. Liveness: quédate con los que responden (dnsx/httpx) -> ./out/live.txt. Anota CNAME
    (posible subdomain takeover) e IP.
 3. Fingerprint: tecnología/servidor/título por host (httpx -tech-detect, headers, wafw00f).
