@@ -19,20 +19,33 @@ const FOOT_FUP  = "➕ «Contexto»: responde a este mensaje con una nota";
 const ADD_SENTINEL = "🆕 Autorizar objetivo";
 const URL_SENTINEL = "✍️ Pega la URL";
 const CTX_SENTINEL = "✍️ Contexto para el agente";
+const RECON_SENTINEL = "🔎 Dominio raíz a reconocer";
 
 const SEV = { "Crítica": "🔴", "Alta": "🟠", "Media": "🟡", "Baja": "🔵", "Informativa": "⚪" };
-const PROFILE_SHORT = { rapido: "Rápido", profundo: "Profundo", web: "Solo web", chatbot: "Chatbot/SPA", vdp: "VDP-seguro" };
+const PROFILE_SHORT = {
+  rapido: "Rápido", profundo: "Profundo", web: "Solo web", chatbot: "Chatbot/SPA", vdp: "VDP-seguro",
+  rpasivo: "Pasivo", restandar: "Estándar", rruidoso: "Ruidoso",
+};
 const PROFILE_FULL = {
   rapido: "Perfil: RÁPIDO — prioriza hallazgos de alto impacto y rápidos; no hace falta ser exhaustivo.",
   profundo: "Perfil: PROFUNDO — primera pasada a fondo, sin límite de técnica; agota la superficie.",
   web: "Perfil: SOLO WEB — céntrate en la app web; omite nmap, infraestructura y TLS.",
   chatbot: "Perfil: CHATBOT/SPA — es una app con chatbot/IA o SPA; céntrate en la app y su lógica (prompt injection, excessive agency, etc.).",
   vdp: "Perfil: VDP PRODUCCIÓN-SEGURO — NO DoS ni stress, NO métodos destructivos (sin PUT/DELETE/PATCH que cambien estado), ritmo contenido y solo PoC mínima necesaria.",
+  // Perfiles de RECON (recon.sh los detecta por la palabra: Pasivo/Estándar/Ruidoso)
+  rpasivo: "Perfil: Pasivo — solo descubrimiento pasivo (crt.sh/OSINT); no se tocan los hosts.",
+  restandar: "Perfil: Estándar — enumeración + sondeo ligero no destructivo.",
+  rruidoso: "Perfil: Ruidoso — enumeración completa + brute/content discovery agresivo (solo autorizado).",
 };
 const PROFILE_ROWS = [
   [{ text: "⚡ Rápido", callback_data: "pf:rapido" }, { text: "🔬 Profundo", callback_data: "pf:profundo" }],
   [{ text: "🌐 Solo web", callback_data: "pf:web" }, { text: "🤖 Chatbot", callback_data: "pf:chatbot" }],
   [{ text: "🛡️ VDP-seguro", callback_data: "pf:vdp" }],
+  [{ text: "« Volver", callback_data: "pfback" }],
+];
+const RECON_PROFILE_ROWS = [
+  [{ text: "🤫 Pasivo", callback_data: "pf:rpasivo" }, { text: "🔎 Estándar", callback_data: "pf:restandar" }],
+  [{ text: "💥 Ruidoso", callback_data: "pf:rruidoso" }],
   [{ text: "« Volver", callback_data: "pfback" }],
 ];
 const INSTR = {
@@ -43,7 +56,7 @@ const INSTR = {
 
 const MENU_KB = {
   inline_keyboard: [
-    [{ text: "🎯 Nuevo escaneo", callback_data: "new" }],
+    [{ text: "🎯 Nuevo escaneo", callback_data: "new" }, { text: "🔎 Recon", callback_data: "recon" }],
     [{ text: "📋 Objetivos", callback_data: "targets" }, { text: "📊 Estado", callback_data: "status" }],
     [{ text: "🗂️ Historial", callback_data: "history" }, { text: "❓ Ayuda / Alcance", callback_data: "help" }],
   ],
@@ -96,15 +109,30 @@ function fupKb(kind) {
     [{ text: "➕ Contexto", callback_data: "ctx" }],
   ] };
 }
+function reconKb() {
+  return { inline_keyboard: [
+    [{ text: "✅ Lanzar recon", callback_data: "go" }, { text: "❌ Cancelar", callback_data: "cancel" }],
+    [{ text: "⚙️ Perfil", callback_data: "prof" }, { text: "➕ Contexto", callback_data: "ctx" }],
+  ] };
+}
 function cardText(brief) {
   const kind = kindOf(brief);
+  if (kind === "recon")
+    return `<b>🔎 Confirmar reconocimiento</b>\n${BRIEF_MARK}\n<pre>${h(brief)}</pre>\n${FOOT_SCAN}`;
   if (kind === "scan")
     return `<b>⚠️ Confirmar pentest</b>\n${BRIEF_MARK}\n<pre>${h(brief)}</pre>\n${FOOT_SCAN}`;
   return `<b>🔁 Confirmar ${kind} · hallazgo</b>\n${BRIEF_MARK}\n<pre>${h(brief)}</pre>\n${FOOT_FUP}`;
 }
-function cardKb(brief) { const k = kindOf(brief); return k === "scan" ? scanKb() : fupKb(k); }
+function cardKb(brief) {
+  const k = kindOf(brief);
+  if (k === "recon") return reconKb();
+  return k === "scan" ? scanKb() : fupKb(k);
+}
 function cursoText(brief) {
-  return `<b>🛡️ Pentest en curso</b>\n${BRIEF_MARK}\n<pre>${h(brief)}</pre>\nTe enviaré el informe al finalizar.`;
+  const recon = kindOf(brief) === "recon";
+  const title = recon ? "🔎 Recon en curso" : "🛡️ Pentest en curso";
+  const foot = recon ? "Te enviaré la superficie rankeada al finalizar." : "Te enviaré el informe al finalizar.";
+  return `<b>${title}</b>\n${BRIEF_MARK}\n<pre>${h(brief)}</pre>\n${foot}`;
 }
 // Extrae el encargo del texto PLANO de una tarjeta (lo que Telegram devuelve sin etiquetas).
 function extractBrief(text) {
@@ -116,8 +144,15 @@ function extractBrief(text) {
   return b.trim();
 }
 function kindOf(brief) {
+  if (/Reconocimiento del dominio/i.test(brief)) return "recon";
   const m = brief.match(/Seguimiento dirigido \((verificar|escalar|repetir)\)/i);
   return m ? m[1].toLowerCase() : "scan";
+}
+// Encargo de RECON a partir de un dominio (lo detecta kindOf por "Reconocimiento del dominio").
+function reconBriefOf(input) {
+  const host = sanitizeHost(input);
+  if (!host) return null;
+  return "Reconocimiento del dominio raíz.\ntarget: https://" + host + "\nPerfil: Estándar";
 }
 function targetOf(brief) {
   const m = brief.match(/^[ \t]*(?:target|objetivo)[ \t]*:[ \t]*(https?:\/\/\S+)/im) || brief.match(/https?:\/\/\S+/i);
@@ -139,27 +174,33 @@ async function onCallback(cq, env) {
 
   if (data === "cancel") { await ans(env, cq.id); return edit(env, mid, "❌ Cancelado. No se lanzó nada.", null); }
 
-  // Lanzar (scan) / lanzar seguimiento
+  // Lanzar: pentest (go/scan), seguimiento (fgo) o recon (go sobre una tarjeta de recon)
   if (data === "go" || data === "fgo") {
     await ans(env, cq.id);
     const brief = extractBrief(ctext);
     if (!brief) return edit(env, mid, "⚠️ No pude leer el encargo. Reenvíalo, por favor.", null);
     const target = targetOf(brief);
-    if (!target) return edit(env, mid, "⚠️ El encargo no tiene URL de objetivo.", null);
-    const kind = data === "fgo" ? "followup" : "scan";
+    if (!target) return edit(env, mid, "⚠️ El encargo no tiene objetivo.", null);
+    const bk = kindOf(brief);
     await edit(env, mid, cursoText(brief), null);                 // la tarjeta pasa a "en curso"
-    const ok = await dispatch(env, brief, target, kind, mid);
+    const ok = bk === "recon"
+      ? await dispatchRecon(env, brief, target, mid)
+      : await dispatch(env, brief, target, data === "fgo" ? "followup" : "scan", mid);
     if (!ok) await edit(env, mid, cursoText(brief) + "\n\n❌ No pude disparar. Revisa GH_TOKEN (Contents:write) y REPO.", null);
     return;
   }
 
-  // Perfil (solo scan): abre sub-teclado y aplica in-place
-  if (data === "prof") { await ans(env, cq.id); return editKb(env, mid, { inline_keyboard: PROFILE_ROWS }); }
-  if (data === "pfback") { await ans(env, cq.id); return editKb(env, mid, scanKb()); }
+  // Perfil: abre sub-teclado (pentest o recon según el tipo de tarjeta) y aplica in-place
+  if (data === "prof") {
+    await ans(env, cq.id);
+    const rows = kindOf(extractBrief(ctext) || "") === "recon" ? RECON_PROFILE_ROWS : PROFILE_ROWS;
+    return editKb(env, mid, { inline_keyboard: rows });
+  }
+  if (data === "pfback") { await ans(env, cq.id); return editKb(env, mid, cardKb(extractBrief(ctext) || "")); }
   if (data.startsWith("pf:")) {
     const k = data.slice(3);
     const brief = extractBrief(ctext);
-    if (!brief || !PROFILE_FULL[k]) { await ans(env, cq.id); return editKb(env, mid, scanKb()); }
+    if (!brief || !PROFILE_FULL[k]) { await ans(env, cq.id); return editKb(env, mid, cardKb(brief || "")); }
     const nb = setProfile(brief, k);
     await ans(env, cq.id, "⚙️ Perfil: " + PROFILE_SHORT[k]);
     return edit(env, mid, cardText(nb), cardKb(nb));
@@ -204,6 +245,7 @@ async function onCallback(cq, env) {
   if (data.startsWith("aa:")) { await ans(env, cq.id); const d = data.slice(3); const r = await allowlistAdd(env, d); return edit(env, mid, r === "ok" ? `✅ Autorizado: «${h(d)}».` : r === "dup" ? `ℹ️ «${h(d)}» ya estaba.` : "❌ No pude editar allowlist.txt.", null); }
 
   if (data === "new") { await ans(env, cq.id); return sendPicker(env); }
+  if (data === "recon") { await ans(env, cq.id); return send(env, RECON_SENTINEL + " (ej. ejemplo.edu). Enumera subdominios y los rankea por probabilidad de vuln:", { force_reply: true, input_field_placeholder: "ejemplo.edu" }); }
   if (data === "freeurl") { await ans(env, cq.id); return send(env, URL_SENTINEL + " del objetivo (puedes añadir notas en el mismo mensaje):", { force_reply: true, input_field_placeholder: "http://… + notas" }); }
   if (data.startsWith("t:")) { await ans(env, cq.id); const url = entryToUrl(data.slice(2)); const brief = "target: " + url; return send(env, cardText(brief), cardKb(brief)); }
   if (data === "history") { await ans(env, cq.id); return sendHistory(env); }
@@ -255,10 +297,23 @@ async function onMessage(message, env) {
     const brief = normalizeFreeBrief(text);
     return send(env, cardText(brief), cardKb(brief));
   }
+  // (d) Respuesta a force_reply de "Recon" -> tarjeta de reconocimiento.
+  if (r && r.text && r.text.includes(RECON_SENTINEL)) {
+    const brief = reconBriefOf(text);
+    if (!brief) return send(env, "⚠️ Eso no parece un dominio válido. Ej: ejemplo.edu");
+    return send(env, cardText(brief), cardKb(brief));
+  }
 
   const low = text.toLowerCase();
   if (low === "/start" || low.startsWith("/menu")) return sendMenu(env);
   if (low.startsWith("/nuevo")) return sendPicker(env);
+  if (low.startsWith("/recon")) {
+    const d = text.replace(/^\/recon@?\S*/i, "").trim();
+    if (!d) return send(env, RECON_SENTINEL + " (ej. ejemplo.edu):", { force_reply: true, input_field_placeholder: "ejemplo.edu" });
+    const brief = reconBriefOf(d);
+    if (!brief) return send(env, "⚠️ Eso no parece un dominio válido. Ej: ejemplo.edu");
+    return send(env, cardText(brief), cardKb(brief));
+  }
   if (low.startsWith("/objetivos")) return sendTargets(env);
   if (low.startsWith("/help") || low.startsWith("/alcance")) return sendHelp(env);
   if (low.startsWith("/status")) return sendStatus(env);
@@ -343,6 +398,10 @@ async function dispatch(env, brief, target, kind, statusMsgId) {
 }
 async function dispatchResend(env, runId) {
   const r = await gh(env, `/repos/${env.REPO}/dispatches`, { method: "POST", body: JSON.stringify({ event_type: "resend-findings", client_payload: { run_id: runId } }) });
+  return r.status === 204;
+}
+async function dispatchRecon(env, brief, target, statusMsgId) {
+  const r = await gh(env, `/repos/${env.REPO}/dispatches`, { method: "POST", body: JSON.stringify({ event_type: "telegram-recon", client_payload: { brief, target, status_msg_id: statusMsgId } }) });
   return r.status === 204;
 }
 async function ghGetFile(env, path) {
@@ -432,6 +491,7 @@ function setCommands(env) {
     { command: "nuevo", description: "Nuevo escaneo (elige objetivo)" },
     { command: "objetivos", description: "Ver/añadir/quitar objetivos autorizados" },
     { command: "scan", description: "Lanzar pentest (incluye la URL)" },
+    { command: "recon", description: "Reconocer un dominio (subdominios + ranking)" },
     { command: "history", description: "Historial de pentests" },
     { command: "status", description: "¿Hay algo corriendo?" },
     { command: "help", description: "Ayuda / alcance" },
