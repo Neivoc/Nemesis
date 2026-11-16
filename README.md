@@ -1,219 +1,168 @@
-# ai-pentest — Pentest interno automatizado (activos propios y autorizados)
+# Nemesis — Pipeline agéntico de pentest y recon (activos autorizados)
 
-Pipeline de pentesting **interno** para activos **propios y autorizados**, que corre en
-un runner self-hosted dentro de la red. Cuatro fases: recon pasivo → active-scan
-automático (activo no destructivo) → análisis por IA → pruebas activas de alto impacto detrás de
-aprobación manual. Cada corrida entrega un `report.md` con hallazgos priorizados y
-mapeados a OWASP (web Top 10 y LLM Top 10).
+Plataforma de **evaluación ofensiva agéntica** que corre **entera en GitHub Actions** y se
+opera desde **Telegram**. Una IA (DeepSeek vía OpenCode) **decide y ejecuta** herramientas por sí
+misma —siempre a través de un wrapper con allowlist + scope + auditoría— itera, y entrega un
+`report.md` con hallazgos priorizados y mapeados a OWASP (Web/API/LLM Top 10), más un
+`findings.json` estructurado. Incluye una fase de **reconocimiento** que enumera subdominios y los
+**rankea** por probabilidad de vulnerabilidad.
 
-> ⚠️ **Úsalo solo contra sistemas que te pertenecen o para los que tienes autorización
-> explícita por escrito.** El alcance se controla en `scope.txt` y se valida en el
-> workflow (`scope.sh`).
+> ⚠️ **Úsalo SOLO contra activos propios o con autorización explícita** (tus labs, un VDP, un
+> programa de bug bounty con tu cuenta). Apuntar a terceros sin permiso es ilegal. El alcance se
+> valida **en código** (`scope.sh`), nunca por la IA.
+
+---
+
+## Filosofía: cascarón reutilizable
+El repo es un **motor genérico**, no está cocido para ningún objetivo. Lo adaptas a cada engagement
+con dos perillas, sin tocar código:
+- **Alcance → por encargo.** El `target` + la línea `alcance:` viajan en la petición, no en el repo.
+- **Comportamiento → perfil.** (rápido/profundo/solo-web/chatbot/VDP-seguro en pentest;
+  pasivo/estándar/ruidoso en recon.)
+
+## Fases
+| Fase | Harness | Qué hace | Entrega |
+|------|---------|----------|---------|
+| **Reconocimiento** | `recon.sh` | Enumera subdominios (crt.sh/subfinder), liveness, fingerprint, contenido, OSINT y **puntúa** la superficie | `recon.md` + `out/recon.json` (rankeado) |
+| **Pentest** | `agent.sh` | La IA ataca a fondo la superficie (Web/API/LLM Top 10), escala impacto, escribe el informe | `report.md` + `out/findings.json` |
+| **Seguimiento** | `agent.sh` | Verifica / escala / repite un hallazgo concreto (desde botones del bot) | `report.md` |
+
+Existe además un **modo analista** (`triage.sh`, sin ejecución: solo lee datos ya recogidos y
+redacta) usado por el benchmark; el modo principal es el **agéntico**.
 
 ---
 
 ## Estructura del repo
 ```
-Dockerfile                 Capa 1 · imagen = SOLO herramientas
-scope.txt                  allowlist de dominios/subdominios
-scope.sh                   control de alcance (check + filtro de terceros)
-triage.sh                  Capa 2 · harness (fan-out paralelo + sintetizador)
-llm-scan.sh                colector de pruebas a chatbots LLM (garak)
-js-mine.sh                 minería de bundles JS (secretos/endpoints)
-agent.sh                   harness del AGENTE autónomo (modo agéntico)
-tools/run-tool.sh          ejecución controlada del agente (allowlist+scope+auditoría)
-report-format.md           plantilla del informe por hallazgo (CVSS, PoC, HTTP Burp)
-skills/                    Capa 2 · checklists por faceta (el "cerebro")
-  servicios.md             nmap → servicios expuestos (A05/A06)
-  cabeceras.md             curl -I → cabeceras de seguridad (A05)
-  tls.md                   testssl.sh → TLS/cifrado (A02)
-  nuclei-owasp.md          nuclei.jsonl → OWASP Top 10 web
-  xss.md                   dalfox → XSS (A03)
-  jwt.md                   jwt_tool → JWT (A02/A07)
-  secretos.md              js-mine → secretos/endpoints en JS (A05/A02, CWE-798)
-  api-owasp.md             arjun/params → superficie API (OWASP API Top 10 2023)
-  llm-owasp.md             garak → OWASP Top 10 LLM
-playbooks/                 guías ACTIVAS del agente (cómo y cuándo probar)
-  inyeccion-y-validacion.md  SQLi/NoSQLi/comandos/validación de entradas (A03)
-  logica-y-flujos.md         lógica de negocio, IDOR, autorización, flujos (A01/A04)
-  race-conditions.md         race conditions / TOCTOU (A04, CWE-362)
-  api-top10.md               OWASP API Security Top 10 2023 (BOLA, BFLA, SSRF, ...)
-  web-top10.md               OWASP Web Top 10 2021, cobertura activa punta a punta
-  llm-top10.md               OWASP Top 10 LLM: chatbots (prompt injection, excessive agency)
-bench/                     benchmark de calidad
-  score.sh                 puntúa detección vs. esperado
-  expected-vampi.txt       categorías esperadas contra VAmPI
+Dockerfile                 Imagen Kali = SOLO herramientas (sin lógica de negocio)
+scope.sh                   control de alcance (cascarón: target + subdominios + alcance: + allowlist)
+allowlist.txt              muro GLOBAL opcional de activos (VACÍO por defecto)
+scope.txt                  encargo en texto plano (target + directivas); efímero en corridas del bot
+intake.sh                  interpreta el encargo -> política (web_only, forbid, foco) en out/policy.env
+agent.sh                   harness del PENTEST agéntico
+recon.sh                   harness de RECONOCIMIENTO (enum + scoring)
+extract-findings.sh        report.md -> out/findings.json (llamada separada al modelo)
+tools/run-tool.sh          ejecución controlada (allowlist + scope + auditoría + inyección de sesión)
+report-format.md           plantilla del informe por hallazgo (CVSS, PoC, HTTP estilo Burp)
+playbooks/*.md             guías ACTIVAS del pentest (XSS/WAF, inyección, lógica, API, LLM, upload...)
+recon-skills/*.md          guías del recon (módulos + modelo de scoring A-F)
+skills/*.md                checklists por faceta (modo analista / benchmark)
+telegram/worker.js         Cloudflare Worker: la consola de Telegram (webhook)
+tests/guardrails.sh        batería determinista del muro de prohibiciones (24 casos)
+bench/                     benchmark de calidad (VAmPI)
 .github/workflows/
-  ai-pentest.yml           Capa 3 · orquestación (4 fases + gate)
-  benchmark.yml            mide la calidad del agente
+  agentic-pentest.yml      pentest: push a scope.txt | repository_dispatch (telegram-scan) | manual
+  recon.yml                recon:   repository_dispatch (telegram-recon) | manual
+  resend-findings.yml      re-emite botones de hallazgos de una corrida pasada (telegram)
+  tests.yml                corre guardrails.sh en cada cambio de scope/intake/run-tool/tests
+  benchmark.yml            mide calidad del agente contra VAmPI
 ```
 
-## Las 3 capas
+## Guardarraíles (en código, no en el prompt)
+`tools/run-tool.sh` es el **único** punto por el que el agente ejecuta herramientas, e impone:
+1. **Allowlist** de herramientas no destructivas (sqlmap con escritura masiva y garak quedan fuera).
+2. **Scope**: el target debe casar con `scope.sh` (dominio + subdominios + `alcance:` + allowlist).
+3. **Política de intake**: herramientas prohibidas y modo web-only, fijados antes de arrancar.
+4. **Auditoría**: todo intento (permitido o denegado) queda en `out/agent-audit.log`.
 
-| Capa | Qué es | Dónde vive |
-|------|--------|-----------|
-| **1 · Caja de herramientas** | Imagen Kali con scanners + runtime IA. **Sin lógica.** | `Dockerfile` → imagen |
-| **2 · Agente de análisis** | Subagentes que leen hallazgos y escriben el informe. | `triage.sh` + `skills/` **en el repo** |
-| **3 · Orquestación** | Encadena fases, valida alcance, pone el gate. **No es un agente.** | `.github/workflows/` |
+> **Contención real (honestidad):** la shell nativa del agente NO está bloqueada; la allowlist solo
+> aplica si usa el wrapper. La contención de verdad es el **contenedor efímero** de Actions. Cerrar
+> esto (filtrado de egress a hosts en scope) es una mejora pendiente.
 
-### Principios no negociables
-1. **El alcance manda.** Solo dominios de `scope.txt`. Lo valida `scope.sh` en el workflow, **nunca la IA**.
-2. **La IA no ejecuta nada.** Solo lee hallazgos y escribe informes. OpenCode en `PLAN_MODE` (sin tools).
-3. **Las pruebas activas van detrás de aprobación manual** (GitHub environment con *required reviewers*).
-4. **Reproducibilidad:** imagen con tag fijo versionado; el harness, fijado por el commit de git.
+Las prohibiciones se prueban de forma determinista en `tests/guardrails.sh` (24/24) y en CI
+(`tests.yml`): es la red de regresión de "no hace lo que le prohibimos".
+
+## Alcance (`scope.sh`) — el cascarón
+- `allowlist.txt` está **VACÍA a propósito**: es un muro GLOBAL *opcional*. Si la rellenas, ningún
+  escaneo toca un host que no esté en la lista; vacía ⇒ manda el `target` del encargo.
+- Cada encargo lleva su `target`; `scope.sh` acota ese escaneo al **host + sus subdominios** y
+  **descarta terceros** (`scope.sh filter`). Esto resuelve "el VDP permite subdominios" sin cocer nada.
+- **Alcance multi-host por escaneo (efímero):** añade una línea `alcance:` al encargo:
+  ```
+  target: https://app.cliente-x.com/login
+  alcance: api.cliente-x.com, *.staging.cliente-x.com, 10.20.0.0/24, otrodominio.io
+  ```
+  `scope.sh` autoriza **solo para ese escaneo** esos hosts (dominio+subdominios, `*.dom`, IP o CIDR).
+
+## Sesión autenticada (bug bounty / apps con login)
+No se automatiza el login (que puede llevar MFA/SSO/CAPTCHA): se **reutiliza tu sesión**.
+- Te logueas tú y pones tu `Cookie:` o `Authorization: Bearer ...` (admite varias cabeceras, p.ej.
+  Cookie + CSRF, una por línea) en el secret **`SCAN_AUTH_HEADER`**.
+- `run-tool.sh` la **inyecta en cada request** (http/replay/httpx/katana/nuclei). El valor va por el
+  entorno, **nunca entra al contexto del modelo**, y solo llega a hosts **en scope**.
+- Si la sesión caduca (login/401), el agente lo anota en *Limitaciones* para que la renueves.
+> Roadmap: pegar la sesión **por Telegram** (KV, efímero) para no editar secrets a mano, y
+> auto-login (email+pass / OTP por email) para casos sin MFA. Solo cuentas tuyas / de test.
 
 ---
 
-## Capa 1: qué trae la imagen
-Scanners: `nmap, nuclei, sqlmap, ffuf`. Activo no destructivo: `dalfox` (XSS), `arjun` (params),
-`jwt_tool` (JWT), `trufflehog` (secretos en JS). Superficie: `httpx`, `katana`. TLS: `testssl.sh`. Wordlists: `seclists`
-(en `/usr/share/seclists`). LLM: `garak` (on-demand). Utilidades: `jq, curl`. Runtime IA: `nodejs/npm` +
-OpenCode. Templates de nuclei horneadas. **Ninguna lógica de negocio.**
+## Consola de Telegram (`telegram/worker.js`)
+El bot (Cloudflare Worker) es la consola de mando. Es **stateless**: el encargo vive dentro del
+propio mensaje-tarjeta (bloque `<pre>`); perfil y contexto se editan **en la tarjeta**.
+- **🎯 Nuevo escaneo** — elige objetivo de la allowlist (o URL libre). En la tarjeta: **⚙️ Perfil**
+  (orienta la política vía intake) y **➕ Contexto** (fuerza-reply: tu nota se añade al encargo y el
+  bot borra tu mensaje → efecto "sub-campo").
+- **🔎 Recon** — reconoce un dominio raíz; perfiles pasivo/estándar/ruidoso. Devuelve la superficie
+  rankeada.
+- **📋 Objetivos** — ver/añadir/quitar `allowlist.txt` desde el chat (commit vía GitHub API).
+- **🗂️ Historial / 📊 Estado** — corridas recientes y qué corre ahora (requiere `Actions: Read` en el PAT).
+- **🧩 Hallazgos (en historial)** — recupera los hallazgos de una corrida **pasada** y re-emite botones.
+- **❓ Ayuda / Alcance** — allowlist vigente y reglas.
 
-## Capa 2: subagentes paralelos + skills
-`triage.sh` hace **fan-out**: un subagente por faceta **en paralelo** (`&`/`wait`), cada uno
-con su *skill* + sus datos, y un **sintetizador** consolida en `report.md`.
+El estado de una corrida **evoluciona en un único mensaje** (en curso → finalizado). El target
+siempre se **revalida en código** en el workflow: ni las notas ni la URL libre amplían el alcance.
 
-```
-servicios · cabeceras · tls · nuclei · xss · jwt · secretos · llm   →  (en paralelo)  →  sintetizador → report.md
-```
-- **Skills** = `skills/*.md`. Añadir faceta = una línea en `FACETS` de `triage.sh` + su skill.
-- **Backend:** solo **DeepSeek** vía OpenCode (`PLAN_MODE`), sin fallback. Requiere `DEEPSEEK_API_KEY`.
-- **Tiempos:** el harness registra la duración de cada subagente y del total (ver logs).
+**Secrets del Worker (Cloudflare):** `BOT_TOKEN`, `CHAT_ID`, `GH_TOKEN` (PAT con Contents:write +
+Actions:read), `REPO`, `WEBHOOK_SECRET`. Al cambiar `worker.js` hay que **re-desplegarlo**.
 
-## Formato del informe (`report-format.md`)
-Tanto el sintetizador (`triage.sh`) como el agente (`agent.sh`) inyectan
-`report-format.md` en su prompt. Cada hallazgo lleva: título, severidad y vector
-CVSS 3.1, componente afectado con método y URL, descripción, impacto, recomendación
-puntual, y una PoC replicable con el tráfico HTTP en crudo estilo Burp. Edita ese
-fichero para cambiar el formato sin tocar los harnesses.
-
-## Modo agéntico (`agent.sh`)
-Alternativa al pipeline analista: la IA **decide y ejecuta** las herramientas por sí
-misma e itera. Solo puede lanzarlas vía `tools/run-tool.sh`, que impone **allowlist**
-(solo no destructivas), **scope** por dominio y **auditoría** (`out/agent-audit.log`).
-La contención real es el contenedor efímero del runner interno y la ausencia de tools
-destructivas en esta fase; el prompt no es una cárcel.
-
-### Trigger: push a `scope.txt` en `main`
-El workflow **`agentic-pentest.yml`** se dispara con un push que modifique `scope.txt`
-en `main`. `scope.txt` lleva dos partes:
-- **Directivas** en líneas `#@` (texto libre que el agente lee como guía): `#@ target:`
-  la URL a evaluar, y líneas `#@ ...` con qué priorizar, qué omitir, contexto.
-- **Allowlist** de hosts que `scope.sh` impone en código.
-
-El workflow extrae el `#@ target:`, **valida el host contra la allowlist** (las directivas
-en prosa no pueden ampliar el alcance) y lanza `agent.sh` con las directivas como guía.
-Las exclusiones tipo "omite /ruta" son **honradas por el agente**, no forzadas; si una
-exclusión es crítica, sácala del scope a nivel de host.
-
-## Alcance por dominio (`scope.sh`)
-`scope.txt` lista dominios/hosts; entra el dominio **y cualquier subdominio**. `scope.sh` hace dos cosas:
-- `scope.sh check <host>` — valida el target antes de tocarlo (lo usa el workflow).
-- `scope.sh filter` — lee hosts por stdin y **descarta los de terceros**. Clave cuando se
-  descubren hosts (subdominios, APIs externas): **nunca** se toca lo que no esté en scope.
-
-## Faceta LLM (chatbots) — fase activa
-Si pasas `llm_endpoint` al lanzar el workflow, la fase `active-sensitive` (tras aprobación) corre
-`llm-scan.sh` → garak contra el chatbot (prompt injection, fuga, etc.) y genera un addendum
-`report-llm.md` mapeado a **OWASP LLM Top 10**. Es testing **activo**, por eso va tras el gate.
-> `llm-scan.sh` trae una plantilla REST para garak que **debes ajustar** al payload/headers de tu API.
+### Acciones por hallazgo (botones)
+Al terminar, el bot manda un hallazgo por bloque (severidad en color 🔴🟠🟡🔵) con botones:
+- **🔍 Verificar** / **⬆️ Escalar** (en un escaneo nuevo) · **⬆️ Escalar** / **🔁 Repetir** (en un seguimiento).
+- Al pulsarlos abre una **tarjeta de seguimiento** (con contexto) que dispara una corrida dirigida a
+  ese solo hallazgo, **revalidada contra el alcance**.
 
 ---
 
-## Medir el rendimiento
-
-**Velocidad/coste:** `triage.sh` loguea la duración por subagente y total; las fases se ven
-en la timeline de Actions.
-
-**Calidad (lo importante):** workflow **`benchmark.yml`** — levanta VAmPI (API vulnerable) como
-service container, corre recon + triage y puntúa con `bench/score.sh` cuántas categorías
-esperadas (`bench/expected-vampi.txt`) aparecen en el informe. Da un **score %** para comparar
-objetivamente cambios de prompts/skills, y puede actuar de gate (`min_score`). Ajusta el fichero
-de esperados según madures las skills.
-
----
-
-## Versiones pinneadas (reproducibilidad — A TENER EN CUENTA)
-Para que la imagen no cambie sola al reconstruirla, estas versiones están **FIJADAS** en el
-`Dockerfile`. No las cambies "a la ligera": súbelas **a propósito** y re-valida con una corrida.
-- **OpenCode `1.19.5`** — `agent.sh` usa `opencode run --auto` (auto-aprueba permisos en CI;
-  existe en 1.19.5). Si subes de versión, confirma que `--auto` sigue igual.
-- **Playwright `1.56.0`** y **`@playwright/mcp` `0.0.41`** — navegador headless. Hoy el navegador
-  está **detrás de un opt-in** (`AGENT_BROWSER_MCP=1`, apagado por defecto) por un bug del MCP.
+## Versiones pinneadas (reproducibilidad)
+Fijadas en el `Dockerfile`; súbelas a propósito y re-valida con una corrida.
+- **OpenCode `1.19.5`** — `agent.sh`/`recon.sh` usan `opencode run --auto` (auto-aprueba permisos en CI).
+- **Playwright `1.56.0`** + **`@playwright/mcp` `0.0.41`** — navegador headless, **opt-in**
+  (`AGENT_BROWSER_MCP=1`, apagado por defecto por un bug del MCP).
 - **Imagen** `docker.io/ares001/kali-linuxia:v1.5.0` — referenciada en los workflows.
+- Herramientas de recon `subfinder`/`dnsx` se instalan en el `Dockerfile` con fallback a crt.sh
+  (recon funciona ya sobre `v1.5.0` sin reconstruir).
+> Cambiar el `Dockerfile` **no** afecta a la imagen que ya corre; solo al **reconstruir**.
 
-> Cambiar el `Dockerfile` **no** afecta a la imagen que ya corre; solo aplica al **reconstruir**.
-
-## Consola de Telegram (menú del bot)
-El bot `telegram/worker.js` (Cloudflare Worker) es la consola de mando. Menú:
-- **🎯 Nuevo escaneo** — elige un objetivo de la allowlist con un botón (o "URL libre"). Antes de
-  lanzar puedes: **⚙️ Perfil** (rápido / profundo / solo web / chatbot / VDP-seguro, que orienta la
-  política vía intake) y **💬 contexto adicional** (respondes a la tarjeta de confirmación con notas
-  —p.ej. "el login está en /admin"— y se añaden al encargo que lee el agente). Todo stateless.
-- **📋 Objetivos** — ver / **añadir** / **quitar** dominios autorizados (`allowlist.txt`) desde el
-  chat, con confirmación. El Worker commitea el cambio vía GitHub Contents API (no dispara escaneo).
-- **🗂️ Historial / 📊 Estado** — últimos pentests y qué corre ahora (requiere `Actions: Read` en el PAT).
-- **❓ Ayuda / Alcance** — muestra la allowlist vigente y las reglas de uso.
-> El target siempre se **revalida en código** (`scope.sh` + `allowlist.txt`) en el workflow: ni las
-> notas ni la URL libre pueden sacar el escaneo del alcance autorizado.
-
-### Alcance multi-host por escaneo (efímero)
-Para un proyecto con varios dominios, en vez de cocer nada en el repo, añade una línea **`alcance:`**
-en el encargo (o en las notas del bot):
-```
-target: https://app.cliente-x.com/login
-alcance: api.cliente-x.com, *.staging.cliente-x.com, 10.20.0.0/24, otrodominio.io
-```
-`scope.sh` autoriza **solo para ese escaneo** esos hosts (dominio+subdominios, `*.dom`, IP o CIDR);
-cualquier otro host se descarta. No se commitea nada: el alcance se **indica**, no vive en el repo.
-
-## Acciones por hallazgo en Telegram (botones)
-Al terminar una corrida, el bot manda un mensaje con botones **[🔍 Verificar #N] [⬆️ Escalar #N]**
-por cada hallazgo de `out/findings.json`. Al pulsarlos, el Worker **relee** ese hallazgo del
-texto del mensaje (stateless, sin base de datos) y dispara un **seguimiento dirigido** a ese solo
-hallazgo (un `telegram-scan` normal con un encargo enfocado):
-- **Verificar**: lanza directo; confirma si el hallazgo es real con PoC mínima y no destructiva.
-- **Escalar**: pide **confirmar** (✅) antes de lanzar; pruebas más intensas, sin DoS/stress ni
-  destrucción de datos. El host del hallazgo se **revalida contra `allowlist.txt`** antes de tocarlo.
-> ⚠️ Esto requiere **re-desplegar `telegram/worker.js`** en Cloudflare (trae los handlers nuevos
-> `v:` / `e:` / `eg:`). El workflow ya manda los botones sin tocar nada más.
-
-## Build + push a Docker Hub (con tag versionado)
+## Build + push de la imagen
 ```bash
-docker build -t ares001/kali-linuxia:v1.4.1 .
-trivy image --severity HIGH,CRITICAL --exit-code 1 ares001/kali-linuxia:v1.4.1  # escanear antes
-docker login
-docker push ares001/kali-linuxia:v1.4.1
+docker build -t ares001/kali-linuxia:v1.5.0 .
+trivy image --severity HIGH,CRITICAL --exit-code 1 ares001/kali-linuxia:v1.5.0  # escanear antes
+docker login && docker push ares001/kali-linuxia:v1.5.0
 ```
-Sustituye `ares001` aquí y en los dos workflows (`IMAGE` y `container.image`). Sube el tag al
-cambiar la **imagen**; los cambios de **prompts/skills** no necesitan rebuild (van por git).
+Sustituye `ares001` aquí y en los workflows (`IMAGE` y `container.image`). Los cambios de
+prompts/skills/harness **no** necesitan rebuild (van por git); solo tocar la **imagen** lo requiere.
 
 ## Lanzar una corrida
-Actions → **ai-pentest** → *Run workflow* → `target` (debe casar con `scope.txt`); opcional `llm_endpoint`.
-1. `recon-scan`: valida alcance y recoge en paralelo servicios, nuclei, cabeceras y TLS.
-2. `active-scan` (**automático**, activo no destructivo): dalfox (XSS), arjun (params), nuclei DAST/fuzz, jwt_tool y js-mine (secretos/endpoints en bundles JS). Escaneo autenticado si hay `SCAN_AUTH_HEADER`/`SCAN_JWT`.
-3. `ai-triage`: `triage.sh` (subagentes + sintetizador) → `report.md`.
-4. `active-sensitive`: **espera aprobación**, re-valida alcance, `sqlmap` dirigido y (si hay `llm_endpoint`) pruebas LLM → `report-llm.md`.
-
-Para medir calidad: Actions → **ai-pentest-benchmark** → *Run workflow*.
+- **Desde Telegram** (lo normal): `/menu` → 🎯 Nuevo escaneo o 🔎 Recon → confirma la tarjeta.
+- **Manual:** Actions → `recon` o `agentic-pentest` → *Run workflow*.
+- **Por git:** un push que modifique `scope.txt` en `main` lanza el pentest.
 
 ---
 
-## Qué configurar a mano antes del primer run
-### En GitHub (repo → Settings)
-- **Secret:** `DEEPSEEK_API_KEY`.
-- **Secrets opcionales (escaneo autenticado):** `SCAN_AUTH_HEADER` (ej. `Authorization: Bearer <token-de-test>`) y `SCAN_JWT` (un JWT de test a analizar).
-- **Environment:** `pentest-active` con **Required reviewers**.
-- **Runner:** self-hosted con la etiqueta **`internal`**.
-### En Docker Hub
-- Repo `ares001/kali-linuxia`; imagen construida, escaneada con `trivy` y publicada con tag fijo (`v1.4.1`).
-### En el repo
-- Rellenar `scope.txt` con tus dominios; reemplazar `ares001` en los workflows.
-
----
+## Qué configurar antes del primer run
+### GitHub (repo → Settings → Secrets)
+- **`DEEPSEEK_API_KEY`** (obligatorio).
+- Opcionales: **`SCAN_AUTH_HEADER`** (sesión autenticada), **`TARGET_CREDS`** (`user=...\npass=...`
+  para login simple), **`TELEGRAM_BOT_TOKEN`** / **`TELEGRAM_CHAT_ID`** (notificaciones del bot).
+- PAT del Worker (`GH_TOKEN`) con **Contents:write** (allowlist) + **Actions:read** (historial/resend).
+### Cloudflare
+- Desplegar `telegram/worker.js` con sus variables; webhook de Telegram con `WEBHOOK_SECRET`.
+### Docker Hub
+- Imagen `ares001/kali-linuxia` construida, escaneada con `trivy` y publicada con tag fijo.
 
 ## Reglas de uso
-- **Solo** dominios en `scope.txt` con autorización explícita. Los hosts descubiertos que sean de **terceros se descartan** (`scope.sh filter`): escanearlos sin permiso es ilegal.
-- Lo que pueda alterar datos (sqlmap con escritura, pruebas LLM) va **solo** contra staging desechable y tras aprobación.
-- La IA nunca decide el alcance ni ejecuta herramientas; es un asistente de redacción de informes.
+- **Solo** activos propios o autorizados (labs, VDP, bug bounty con tu cuenta). Los hosts de
+  **terceros descubiertos se descartan** (`scope.sh filter`).
+- Nada de DoS/stress ni destrucción/manipulación de datos; el perfil **VDP-seguro** lo refuerza.
+- Las credenciales/sesiones son de **test o tuyas**, nunca de producción ajena, y **no entran al
+  modelo** (placeholders / inyección por el wrapper).
