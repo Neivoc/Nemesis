@@ -48,6 +48,8 @@ Entiende QUÉ hace cada host prometedor (no fuerza bruta masiva: criterio):
 - **`wayback <dominio>`** (Wayback Machine, pasivo) → URLs históricas de `*.dominio`: rutas,
   parámetros y subdominios DEPRECADOS. Prueba con `http` cuáles siguen respondiendo hoy: un
   endpoint viejo aún vivo suele estar sin mantener (alta probabilidad de vuln). Ver scoring.md.
+  Si devuelve HTML o vacío (archive.org a veces está caído/temporarily offline), NO insistas:
+  continúa sin Wayback y anótalo; las URLs de katana cubren parte.
 
 ## 5 · OSINT (contexto, opcional)
 Señales externas que suben la probabilidad:
