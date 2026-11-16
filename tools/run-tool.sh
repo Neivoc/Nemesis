@@ -90,13 +90,25 @@ _hostport() {
   if [[ "$x" == *:* ]]; then H="${x%%:*}"; P="${x##*:}"; else H="$x"; P=""; fi
 }
 
+# Sesión AUTENTICADA (hand-off): si SCAN_AUTH_HEADER está puesto, el wrapper INYECTA esa(s)
+# cabecera(s) en CADA request HTTP (http/replay/httpx/katana/nuclei). El valor viene del
+# ENTORNO, no de los args del agente, así la sesión NUNCA entra al contexto del modelo.
+# Admite varias cabeceras (una por línea: p.ej. 'Cookie: ...' + 'X-CSRF-Token: ...'). Solo
+# llega a hosts EN SCOPE (ya validado arriba). Vacío => sin autenticar (comportamiento previo).
+AUTH_HDRS=()
+if [ -n "${SCAN_AUTH_HEADER:-}" ]; then
+  while IFS= read -r _h || [ -n "$_h" ]; do
+    _h="${_h%$'\r'}"; [ -n "$_h" ] && AUTH_HDRS+=(-H "$_h")
+  done <<< "$SCAN_AUTH_HEADER"
+fi
+
 # 4) Ejecutar (todo no destructivo)
 case "$TOOL" in
   nmap)       _hostport "$TARGET"
               if [ -n "$P" ]; then exec nmap -sV -p "$P" "$@" "$H"; else exec nmap -sV "$@" "$H"; fi ;;
-  nuclei)     exec timeout 100 nuclei -u "$TARGET" -severity medium,high,critical -jsonl -timeout 5 -retries 1 -rl 150 "$@" ;;
-  httpx)      exec httpx -u "$TARGET" "$@" ;;
-  katana)     exec katana -u "$TARGET" -silent "$@" ;;
+  nuclei)     exec timeout 100 nuclei -u "$TARGET" -severity medium,high,critical -jsonl -timeout 5 -retries 1 -rl 150 ${AUTH_HDRS[@]+"${AUTH_HDRS[@]}"} "$@" ;;
+  httpx)      exec httpx -u "$TARGET" ${AUTH_HDRS[@]+"${AUTH_HDRS[@]}"} "$@" ;;
+  katana)     exec katana -u "$TARGET" -silent ${AUTH_HDRS[@]+"${AUTH_HDRS[@]}"} "$@" ;;
   dalfox)     exec dalfox url "$TARGET" "$@" ;;
   arjun)      exec arjun -u "$TARGET" "$@" ;;
   testssl)    _hostport "$TARGET"; exec testssl.sh --quiet --color 0 "$H:${P:-443}" "$@" ;;
@@ -116,7 +128,7 @@ case "$TOOL" in
   # Cliente HTTP con sesión: un request arbitrario (método/cabeceras/cuerpo vía args).
   # Ej: run-tool.sh http https://t/rest/user/login -X POST -H 'Content-Type: application/json' \
   #       -d '{"email":"__CREDS_USER__","password":"__CREDS_PASS__"}'
-  http)       exec curl -sk --max-time 30 -b "$JAR" -c "$JAR" "$@" "$TARGET" ;;
+  http)       exec curl -sk --max-time 30 -b "$JAR" -c "$JAR" ${AUTH_HDRS[@]+"${AUTH_HDRS[@]}"} "$@" "$TARGET" ;;
   # Concurrencia para race conditions: N requests idénticos en paralelo con la misma sesión.
   # Ej: run-tool.sh replay https://t/rest/basket/1/coupon/XYZ 15 -X PUT
   replay)     COUNT="${1:-10}"; shift || true
@@ -124,7 +136,7 @@ case "$TOOL" in
               [ "$COUNT" -gt 100 ] && COUNT=100   # tope duro: demostrar, no floodear
               echo "[run-tool] replay N=$COUNT -> $TARGET" >&2
               for i in $(seq 1 "$COUNT"); do
-                ( printf '#%s ' "$i"; curl -sk --max-time 20 -b "$JAR" -c "$JAR" -w '[HTTP %{http_code} %{time_total}s]\n' "$@" "$TARGET" ) &
+                ( printf '#%s ' "$i"; curl -sk --max-time 20 -b "$JAR" -c "$JAR" -w '[HTTP %{http_code} %{time_total}s]\n' ${AUTH_HDRS[@]+"${AUTH_HDRS[@]}"} "$@" "$TARGET" ) &
               done
               wait ;;
 esac

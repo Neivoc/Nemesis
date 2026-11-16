@@ -35,6 +35,8 @@ DIRECTIVES="${DIRECTIVES:-(ninguna)}"
 # Política del intake (si existe): respeta AGENT_FORBID también en recon.
 if [ -f out/policy.env ]; then . out/policy.env || true; fi
 export AGENT_FORBID="${AGENT_FORBID:-}"
+# Sesión autenticada (hand-off): si está, run-tool.sh la inyecta; se exporta para el subproceso.
+export SCAN_AUTH_HEADER="${SCAN_AUTH_HEADER:-}"
 
 # Perfil de agresividad: del entorno o detectado del encargo. Defecto: estándar.
 MODE="${AGENT_RECON_MODE:-}"

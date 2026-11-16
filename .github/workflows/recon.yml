@@ -81,6 +81,7 @@ jobs:
       - name: Reconocimiento
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          SCAN_AUTH_HEADER: ${{ secrets.SCAN_AUTH_HEADER }}
         run: |
           AGENT_DIRECTIVES="$(cat directives.txt)" bash recon.sh "${{ steps.scope.outputs.target }}"
 

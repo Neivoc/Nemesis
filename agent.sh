@@ -47,6 +47,8 @@ if [ -f out/policy.env ]; then
   echo "[agent] política de intake cargada: web_only=${AGENT_WEB_ONLY:-?} forbid='${AGENT_FORBID:-}' focus='${AGENT_FOCUS:-}'" >&2
 fi
 export AGENT_FORBID="${AGENT_FORBID:-}"
+# Sesión autenticada (hand-off): la pasa run-tool.sh; se exporta para que el subproceso la herede.
+export SCAN_AUTH_HEADER="${SCAN_AUTH_HEADER:-}"
 
 # Modo web-app: se activa con AGENT_WEB_ONLY=1 (del intake) o, como FALLBACK, si las
 # directivas piden centrarse en el sitio/chat o evitar infraestructura. Hace que el
@@ -105,6 +107,19 @@ wrapper los sustituye. Haz login una vez (POST al endpoint de login) y la cookie
 mantiene la sesión para las llamadas siguientes."
 else
   CREDS_NOTE="No hay credenciales configuradas: limítate a lo que se pruebe sin autenticar."
+fi
+
+# Sesión autenticada por cabecera (hand-off): si hay SCAN_AUTH_HEADER, run-tool.sh la inyecta
+# en cada request. El agente no la ve; solo debe saber que opera AUTENTICADO.
+if [ -n "${SCAN_AUTH_HEADER:-}" ]; then
+  AUTH_NOTE="SESIÓN AUTENTICADA ACTIVA: run-tool.sh inyecta la cabecera de sesión en CADA request
+(http/replay/httpx/katana/nuclei). NO la conoces ni la añadas tú; ya va puesta. Operas como usuario
+autenticado: PRIORIZA lo que solo se ve con sesión (perfil, panel, API privada, acciones con estado)
+y las vulns de autorización (IDOR/BOLA/BFLA entre tu id y otros recursos). Si la sesión caduca
+(redirige a login, o 401/403 donde antes entrabas), NO sigas a ciegas: anótalo en 'Limitaciones'
+(sesión expirada) para que el operador la renueve."
+else
+  AUTH_NOTE=""
 fi
 
 # --- Navegador REAL (Playwright MCP) acotado al ORIGEN autorizado ---
@@ -197,6 +212,7 @@ CÓMO EJECUTAR HERRAMIENTAS (regla absoluta):
 
 SESIÓN / CREDENCIALES:
 $CREDS_NOTE
+$AUTH_NOTE
 
 MÉTODO (itera como un pentester real, no solo como escáner):
 1. RECON: superficie con nmap, headers, httpx, katana; baja y lee los bundles JS para
