@@ -18,6 +18,7 @@ const FOOT_SCAN = "➕ «Contexto»: responde a este mensaje con una nota · ⚙
 const FOOT_FUP  = "➕ «Contexto»: responde a este mensaje con una nota";
 const ADD_SENTINEL = "🆕 Autorizar objetivo";
 const URL_SENTINEL = "✍️ Pega la URL";
+const CTX_SENTINEL = "✍️ Contexto para el agente";
 
 const SEV = { "Crítica": "🔴", "Alta": "🟠", "Media": "🟡", "Baja": "🔵", "Informativa": "⚪" };
 const PROFILE_SHORT = { rapido: "Rápido", profundo: "Profundo", web: "Solo web", chatbot: "Chatbot/SPA", vdp: "VDP-seguro" };
@@ -153,7 +154,7 @@ async function onCallback(cq, env) {
   }
 
   // Perfil (solo scan): abre sub-teclado y aplica in-place
-  if (data === "prof") { await ans(env, cq.id); return editKb(env, mid, PROFILE_ROWS); }
+  if (data === "prof") { await ans(env, cq.id); return editKb(env, mid, { inline_keyboard: PROFILE_ROWS }); }
   if (data === "pfback") { await ans(env, cq.id); return editKb(env, mid, scanKb()); }
   if (data.startsWith("pf:")) {
     const k = data.slice(3);
@@ -164,8 +165,14 @@ async function onCallback(cq, env) {
     return edit(env, mid, cardText(nb), cardKb(nb));
   }
 
-  // Contexto: guía a responder a la tarjeta (el reply lo procesa onMessage)
-  if (data === "ctx") return ans(env, cq.id, "✍️ Responde a esta tarjeta (deslízala → Responder) y escribe tu nota. Se añadirá al encargo.", true);
+  // Contexto: abre el teclado en modo respuesta (force_reply). El prompt lleva el id de la
+  // tarjeta y su encargo actual, para añadir la nota y re-editar la tarjeta al recibir la respuesta.
+  if (data === "ctx") {
+    await ans(env, cq.id);
+    const brief = extractBrief(ctext) || "";
+    return send(env, `${CTX_SENTINEL}\nResponde a este mensaje con tu nota; la añado al encargo.\n<pre>${h(brief)}</pre>\n⟦#${mid}⟧`,
+      { force_reply: true, input_field_placeholder: "tu nota para el agente…" });
+  }
 
   // Acciones por hallazgo -> abre una tarjeta de seguimiento
   if (data.startsWith("v:") || data.startsWith("e:") || data.startsWith("rp:")) {
@@ -213,7 +220,20 @@ async function onMessage(message, env) {
   if (!text) return;
   const r = message.reply_to_message;
 
-  // (a) Respuesta a una TARJETA -> añadir contexto y borrar el mensaje del usuario.
+  // (a0) Respuesta al force_reply de «➕ Contexto»: el prompt lleva ⟦#id⟧ + el encargo.
+  if (r && r.text && r.text.includes(CTX_SENTINEL)) {
+    const mm = r.text.match(/⟦#(\d+)⟧/);
+    const im = r.text.indexOf("⟦#");
+    const brief = (im >= 0 ? r.text.slice(0, im) : r.text).split("\n").slice(2).join("\n").trim();
+    if (mm && brief) {
+      const nb = addContext(brief, text);
+      await edit(env, Number(mm[1]), cardText(nb), cardKb(nb));
+      await del(env, message.message_id);   // borra la nota del usuario
+      await del(env, r.message_id);          // borra el prompt
+      return;
+    }
+  }
+  // (a) Respuesta DIRECTA a una TARJETA -> añadir contexto y borrar el mensaje del usuario.
   if (r && r.text && r.text.includes(BRIEF_MARK)) {
     const brief = extractBrief(r.text);
     if (brief) {
