@@ -129,8 +129,11 @@ Fijadas en el `Dockerfile`; súbelas a propósito y re-valida con una corrida.
 - **Playwright `1.56.0`** + **`@playwright/mcp` `0.0.41`** — navegador headless, **opt-in**
   (`AGENT_BROWSER_MCP=1`, apagado por defecto por un bug del MCP).
 - **Imagen** `docker.io/ares001/kali-linuxia:v1.5.0` — referenciada en los workflows.
-- Herramientas de recon `subfinder`/`dnsx` se instalan en el `Dockerfile` con fallback a crt.sh
-  (recon funciona ya sobre `v1.5.0` sin reconstruir).
+- **Imagen ligera + instalación bajo demanda:** la imagen trae lo esencial; `run-tool.sh` instala
+  una tool de la allowlist que falte (p.ej. `subfinder`/`dnsx`) desde los repos de Kali la primera
+  vez que se usa, auditado. No es "el agente instala lo que quiera": solo paquetes mapeados de
+  tools ya permitidas. Trade-off: menos reproducible que hornear (coge el candidato de apt), a
+  cambio de imagen ligera y cero rebuilds por tool nueva.
 > Cambiar el `Dockerfile` **no** afecta a la imagen que ya corre; solo al **reconstruir**.
 
 ## Build + push de la imagen

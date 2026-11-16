@@ -43,12 +43,10 @@ RUN apt-get update && \
 RUN ln -sf /usr/bin/httpx-toolkit /usr/local/bin/httpx && \
     ln -sf /usr/bin/testssl /usr/local/bin/testssl.sh
 
-# --- Recon/enumeración (ProjectDiscovery): subfinder (subdominios) + dnsx (resolución) ---
-# En su propio RUN con fallback: si no están disponibles vía apt, recon.sh degrada a crt.sh
-# (herramienta 'crtsh' por curl, siempre presente). Así un cambio de nombre NO rompe el build.
-RUN (apt-get update && apt-get install -y --no-install-recommends subfinder dnsx) \
-    || echo "WARN: subfinder/dnsx no vía apt; recon usará crt.sh (crtsh)"; \
-    apt-get clean && rm -rf /var/lib/apt/lists/*
+# --- Recon/enum (subfinder, dnsx): NO se hornean A PROPÓSITO ---
+# Filosofía de imagen LIGERA: la imagen trae solo lo esencial. run-tool.sh instala subfinder/dnsx
+# (y cualquier tool de la allowlist que falte) BAJO DEMANDA desde los repos de Kali la primera vez
+# que el agente la usa, y lo audita. Hasta entonces, recon funciona con 'crtsh' (crt.sh por curl).
 
 # --- CLI de IA: OpenCode (backend DeepSeek) ---
 # Versión PINNEADA (fija) para reproducibilidad: 'agent.sh' usa 'opencode run --auto', que

@@ -102,6 +102,19 @@ if [ -n "${SCAN_AUTH_HEADER:-}" ]; then
   done <<< "$SCAN_AUTH_HEADER"
 fi
 
+# Instalación BAJO DEMANDA (imagen ligera, capacidad completa): si una herramienta de la
+# allowlist no está en la imagen, el wrapper la instala desde los repos de Kali (de confianza)
+# y lo audita. NO es "el agente instala lo que quiera": solo se instala el paquete MAPEADO de
+# una tool YA permitida; el agente no puede inyectar paquetes arbitrarios. Si falla (sin red,
+# sin root, paquete inexistente), se devuelve error y el agente degrada (p.ej. a crtsh).
+_ensure() {  # _ensure <binario> <paquete-apt>
+  command -v "$1" >/dev/null 2>&1 && return 0
+  echo "$(ts) INSTALL tool=$TOOL pkg=$2" >> "$AUDIT"
+  echo "[run-tool] '$1' no está; instalando '$2' bajo demanda (apt)…" >&2
+  (apt-get update -qq && apt-get install -y -qq --no-install-recommends "$2") >/dev/null 2>&1 || true
+  command -v "$1" >/dev/null 2>&1
+}
+
 # 4) Ejecutar (todo no destructivo)
 case "$TOOL" in
   nmap)       _hostport "$TARGET"
@@ -118,10 +131,12 @@ case "$TOOL" in
   # El agente parsea el JSON (jq '.[].name_value') para sacar subdominios.
   crtsh)      _hostport "$TARGET"
               exec curl -sk --max-time 40 "https://crt.sh/?q=%25.$H&output=json" "$@" ;;
-  # subfinder/dnsx (ProjectDiscovery). Si no están en la imagen, el exec falla y el agente
-  # cae a crtsh+httpx (degradación elegante). dnsx lee la lista de hosts por stdin.
-  subfinder)  _hostport "$TARGET"; exec subfinder -d "$H" -silent "$@" ;;
-  dnsx)       exec dnsx -silent "$@" ;;
+  # subfinder/dnsx (ProjectDiscovery). Se instalan bajo demanda si faltan (repos de Kali);
+  # si ni así están, exit 4 y el agente cae a crtsh+httpx. dnsx lee la lista de hosts por stdin.
+  subfinder)  _ensure subfinder subfinder || { echo "[run-tool] subfinder no disponible; usa 'crtsh'" >&2; exit 4; }
+              _hostport "$TARGET"; exec subfinder -d "$H" -silent "$@" ;;
+  dnsx)       _ensure dnsx dnsx || { echo "[run-tool] dnsx no disponible; comprueba liveness con 'httpx'" >&2; exit 4; }
+              exec dnsx -silent "$@" ;;
   headers)    exec curl -skSIL --max-time 20 "$TARGET" "$@" ;;
   trufflehog) exec trufflehog filesystem "$TARGET" "$@" ;;   # target = ruta local
   jwt)        exec jwt_tool "$TARGET" "$@" ;;                 # target = token JWT
