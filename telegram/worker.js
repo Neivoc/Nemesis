@@ -152,7 +152,11 @@ function kindOf(brief) {
 function reconBriefOf(input) {
   const host = sanitizeHost(input);
   if (!host) return null;
-  return "Reconocimiento del dominio raíz.\ntarget: https://" + host + "\nPerfil: Estándar";
+  // "Reconocimiento del dominio" lo detecta kindOf; el resto deja claro QUÉ cubre el recon.
+  return "Reconocimiento del dominio raíz " + host + " y TODOS sus subdominios (*." + host + ")." +
+    "\nRecon COMPLETO: enumerar subdominios + evaluar cada host vivo (incl. el propio sitio): " +
+    "liveness, tecnología, contenido/endpoints, exposición; y RANKEAR por probabilidad de vuln." +
+    "\ntarget: https://" + host + "\nPerfil: Estándar";
 }
 function targetOf(brief) {
   const m = brief.match(/^[ \t]*(?:target|objetivo)[ \t]*:[ \t]*(https?:\/\/\S+)/im) || brief.match(/https?:\/\/\S+/i);
@@ -455,14 +459,16 @@ async function listRuns(env, n = 10) {
   return j.workflow_runs || [];
 }
 const emoji = (x) => x.status !== "completed" ? "⏳" : x.conclusion === "success" ? "✅" : x.conclusion === "failure" ? "❌" : "◽";
-// Etiqueta del botón 🧩 Hallazgos: objetivo + nº de corrida (contexto, no solo un número).
+// ¿Es una corrida de recon? (el run-name empieza por "recon"; pentest por "pentest")
+function isRecon(x) { return /^recon\b/i.test(x.display_title || ""); }
+// Etiqueta de botón: tipo (🔎 recon / 🛡️ pentest) + objetivo + nº de corrida.
 function runLabel(x) {
-  let t = (x.display_title || "").replace(/^pentest\s+/i, "").trim();
+  let t = (x.display_title || "").replace(/^(recon|pentest)\s+/i, "").trim();
   const m = t.match(/https?:\/\/([^/\s]+)/i);
   if (m) t = m[1];
   if (!t || /^\(scope\.txt\)$/i.test(t)) t = "corrida";
-  if (t.length > 22) t = t.slice(0, 21) + "…";
-  return `${emoji(x)} ${t} · #${x.run_number}`;
+  if (t.length > 20) t = t.slice(0, 19) + "…";
+  return `${emoji(x)} ${isRecon(x) ? "🔎" : "🛡️"} ${t} · #${x.run_number}`;
 }
 async function sendStatus(env) {
   const runs = await listRuns(env, 10);
@@ -479,10 +485,12 @@ async function sendHistory(env) {
   const runs = await listRuns(env, 10);
   if (runs === null) return send(env, "🗂️ No pude leer el historial. Falta permiso 'Actions: Read' en el GH_TOKEN.");
   if (!runs.length) return send(env, "🗂️ Aún no hay historial.");
-  const lines = runs.map((x) => `${emoji(x)} ${(x.created_at || "").replace("T", " ").replace("Z", "").slice(0, 16)} — <a href="${x.html_url}">${h(x.display_title)}</a>`);
-  const rows = runs.filter((x) => x.status === "completed").slice(0, 8).map((x) => [{ text: runLabel(x), callback_data: "acc:" + x.id }]);
+  const lines = runs.map((x) => `${emoji(x)} ${isRecon(x) ? "🔎" : "🛡️"} ${(x.created_at || "").replace("T", " ").replace("Z", "").slice(0, 16)} — <a href="${x.html_url}">${h(x.display_title)}</a>`);
+  // Pentest -> botón 🧩 Hallazgos (acc:). Recon -> botón que abre la corrida (tiene recon.md, no findings).
+  const rows = runs.filter((x) => x.status === "completed").slice(0, 8).map((x) =>
+    isRecon(x) ? [{ text: runLabel(x), url: x.html_url }] : [{ text: runLabel(x), callback_data: "acc:" + x.id }]);
   rows.push([{ text: "« Menú", callback_data: "menu" }]);
-  return send(env, "🗂️ <b>Últimos pentests</b>:\n" + lines.join("\n"), { inline_keyboard: rows });
+  return send(env, "🗂️ <b>Últimas corridas</b> (🔎 recon · 🛡️ pentest):\n" + lines.join("\n"), { inline_keyboard: rows });
 }
 
 function setCommands(env) {
