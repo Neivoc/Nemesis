@@ -90,6 +90,19 @@ else
   FOCUS_NOTE=""
 fi
 
+# --- RECON PREVIO determinista y EN PARALELO (preflight) ---
+# Dispara ANTES del agente la batería de recon barata y de alto valor (fingerprint, WAF,
+# crawl, DESCUBRIMIENTO DE PARÁMETROS con arjun, nuclei ligero, chequeo de .git), toda vía
+# run-tool.sh (scope + auditoría). Resuelve el recon "ritual y tardío" y el arjun que no se
+# usaba: el agente arranca con la superficie mapeada y gasta su presupuesto en las pruebas.
+# Se apaga con AGENT_PREFLIGHT=0. No explota ni cambia estado.
+PREFLIGHT_NOTE=""
+if [ "${AGENT_PREFLIGHT:-1}" = "1" ]; then
+  echo "[agent] recon previo (preflight) contra $TARGET…" >&2
+  bash "$SCRIPT_DIR/tools/preflight-recon.sh" "$TARGET" >&2 || true
+  [ -s out/recon-preflight.md ] && PREFLIGHT_NOTE="$(cat out/recon-preflight.md)"
+fi
+
 # Playbooks: el "saber hacer" por clase de vuln que requiere criterio (no escáner).
 # Se concatenan al prompt para que el agente sepa CÓMO y CUÁNDO probarlas.
 PLAYBOOKS=""
@@ -200,6 +213,14 @@ y completa que varias a medias.
 
 $BROWSER_NOTE
 
+=== RECON PREVIO YA EJECUTADO (determinista, en paralelo, antes de ti) ===
+Esta superficie YA se mapeó por ti (fingerprint, WAF, crawl, DESCUBRIMIENTO DE PARÁMETROS con
+arjun, nuclei ligero, chequeo de .git). NO repitas el recon de superficie ni gastes pasos
+redescubriéndola: ARRANCA de aquí y dedica tu presupuesto a las PRUEBAS CON CRITERIO y a escalar
+impacto. Si un parámetro o ruta de abajo pinta, pruébalo a fondo. Si no aparece el preflight,
+es que se desactivó o falló: entonces sí haz tú el recon.
+$PREFLIGHT_NOTE
+
 CÓMO EJECUTAR HERRAMIENTAS (regla absoluta):
 - Usa EXCLUSIVAMENTE este comando para lanzar cualquier herramienta:
     bash $RUNNER <tool> <target> [args]
@@ -215,8 +236,10 @@ $CREDS_NOTE
 $AUTH_NOTE
 
 MÉTODO (itera como un pentester real, no solo como escáner):
-1. RECON: superficie con nmap, headers, httpx, katana; baja y lee los bundles JS para
-   reconstruir la API y los flujos (clave si es una SPA: el HTML viene casi vacío).
+1. RECON: la superficie YA está mapeada por el preflight de arriba (fingerprint, WAF, crawl,
+   parámetros con arjun). NO lo repitas. Lo único que SÍ debes hacer aquí es bajar y LEER los
+   bundles JS para reconstruir la API y los flujos (clave en una SPA/chatbot: el HTML viene casi
+   vacío y el endpoint/payload real vive en el JS). Solo si el preflight no está, hazlo tú.
 2. ESCANEO DIRIGIDO: según lo hallado, nuclei, dalfox, arjun, testssl, trufflehog, jwt.
 3. PRUEBAS CON CRITERIO (usa 'http'/'replay' y los playbooks de abajo) — ejecútalas
    cuando el contexto lo justifique, no a ciegas:
@@ -261,6 +284,11 @@ COBERTURA Y MAPEO (actúa como un pentester experto, sé exhaustivo):
   declares "inoperativo" sin antes (a) establecer sesión y aceptar gates (p.ej. terms),
   (b) sacar el endpoint/payload REAL del JS del front, (c) replicar la petición exacta
   que hace la UI. Un chatbot/flujo de negocio es donde están los bugs que puntúan.
+  REGLA DURA: está PROHIBIDO escribir "inoperativo", "inservible", "no funciona" o "500 a
+  todo" sobre el objetivo sin dejar en el informe la EVIDENCIA de esos 3 pasos: lista los
+  ficheros JS que leíste y pega la petición exacta (con su content-type/cuerpo) que replicaste.
+  Si no puedes completar los 3, va a 'Limitaciones' como PENDIENTE, nunca como conclusión de
+  que el objetivo "no tiene nada". Un guardrail automático marca el informe si no hay evidencia.
 - Mapea CADA hallazgo a su categoría OWASP: Web Top 10 2021 (Axx:2021), API Security
   Top 10 2023 (APIx:2023), LLM Top 10 (LLMxx) y, si el chatbot usa herramientas, MCP
   Top 10 (MCPxx, proyecto v0.1). Prioriza alto impacto: prompt injection y excessive
@@ -340,4 +368,8 @@ if [[ ! -s "$REPORT" ]] || [[ -z "$(tr -d '[:space:]' < "$REPORT")" ]]; then
   echo "[agent] informe parcial en $REPORT" >&2
   exit 1
 fi
+# Guardrail post-corrida: marca el informe si declara algo "inoperativo" sin evidencia de
+# haber agotado el rescate (replicar la petición real de la UI + leer el front). Solo avisa.
+bash "$SCRIPT_DIR/tools/completeness-check.sh" "$REPORT" out/agent-audit.log "${AGENT_FOCUS:-}" || true
+
 echo "[agent] informe en $REPORT · auditoría en out/agent-audit.log" >&2
