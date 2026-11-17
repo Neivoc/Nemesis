@@ -163,32 +163,35 @@ if [ "$BROWSER_WANT" = "1" ] && command -v jq >/dev/null 2>&1; then
   fi
   # El sandbox de OpenCode RECHAZA rutas fuera del proyecto: el navegador vive DENTRO del workspace.
   PW_DIR="$SCRIPT_DIR/.pw"; PW_PROFILE="$PW_DIR/profile"; PW_OUT="$SCRIPT_DIR/out/pw-output"
-  CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1)"
+  CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1 || true)"
   if [ -z "$CHROME_BIN" ] && [ -n "$ORIGIN" ]; then
     mkdir -p "$PW_DIR"
     # Chromium EMPAREJADO: instala la MISMA versión de playwright que empaqueta el MCP pineado.
     PW_VER="$(npm view "@playwright/mcp@$MCP_PW_VER" dependencies.playwright 2>/dev/null)"
     [ -n "$PW_VER" ] && PLAYWRIGHT_BROWSERS_PATH="$PW_DIR" npx -y "playwright@$PW_VER" install chromium >/dev/null 2>&1 || true
-    CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1)"
+    CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1 || true)"
     # Fallback 1: playwright estable más reciente. Fallback 2: el Chromium horneado en la imagen.
     if [ -z "$CHROME_BIN" ]; then
       PLAYWRIGHT_BROWSERS_PATH="$PW_DIR" npx -y playwright install chromium >/dev/null 2>&1 || true
-      CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1)"
+      CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1 || true)"
     fi
     if [ -z "$CHROME_BIN" ] && [ -d /root/.cache/ms-playwright ]; then
       cp -a /root/.cache/ms-playwright/. "$PW_DIR"/ 2>/dev/null || true
-      CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1)"
+      CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1 || true)"
     fi
   fi
   if [ -n "$ORIGIN" ] && [ -n "$CHROME_BIN" ]; then
     export PLAYWRIGHT_BROWSERS_PATH="$PW_DIR"
     mkdir -p "$PW_PROFILE" "$PW_OUT"
     RT_CONFIG="$SCRIPT_DIR/out/opencode.runtime.json"
-    if jq --arg o "$ORIGIN" --arg exe "$CHROME_BIN" --arg prof "$PW_PROFILE" --arg out "$PW_OUT" --arg pw "$PW_DIR" --arg mcp "$MCP_PW_VER" \
+    # Como root (el contenedor de CI lo es) Chromium puede necesitar --no-sandbox; verificado que
+    # con el flag navega igual, así que lo añadimos SOLO cuando uid=0 (en local no-root no se toca).
+    NOSANDBOX=""; [ "$(id -u 2>/dev/null)" = "0" ] && NOSANDBOX="--no-sandbox"
+    if jq --arg o "$ORIGIN" --arg exe "$CHROME_BIN" --arg prof "$PW_PROFILE" --arg out "$PW_OUT" --arg pw "$PW_DIR" --arg mcp "$MCP_PW_VER" --arg ns "$NOSANDBOX" \
          '. + {mcp: {playwright: {type:"local",
-            command:["npx","-y",("@playwright/mcp@"+$mcp),"--browser","chromium","--headless",
+            command:(["npx","-y",("@playwright/mcp@"+$mcp),"--browser","chromium","--headless",
                      "--executable-path",$exe,"--user-data-dir",$prof,"--output-dir",$out,
-                     "--allowed-origins",$o],
+                     "--allowed-origins",$o] + (if $ns!="" then [$ns] else [] end)),
             environment:{"PLAYWRIGHT_BROWSERS_PATH":$pw},
             enabled:true}}}' "$OPENCODE_CONFIG" > "$RT_CONFIG" 2>/dev/null; then
       export OPENCODE_CONFIG="$RT_CONFIG"
