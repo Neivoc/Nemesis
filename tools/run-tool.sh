@@ -29,7 +29,8 @@ ts() { date -Is; }
 case "$TOOL" in
   nmap|nuclei|httpx|katana|dalfox|arjun|testssl|wafw00f|trufflehog|jwt|headers|http|replay) : ;;
   # Recon/enumeración (pasivas o ligeras): subdominios, DNS y URLs históricas (Wayback).
-  crtsh|subfinder|dnsx|wayback) : ;;
+  # dnsgen genera permutaciones de subdominios (texto, no toca la red; se resuelven luego con dnsx).
+  crtsh|subfinder|dnsx|wayback|dnsgen) : ;;
   *) echo "[run-tool] DENEGADO: herramienta '$TOOL' no permitida" >&2
      echo "$(ts) DENY-TOOL tool=$TOOL target=$TARGET" >> "$AUDIT"; exit 3 ;;
 esac
@@ -57,7 +58,7 @@ fi
 # 2) Scope — determinista; el agente NO decide el alcance (jwt/trufflehog operan sobre
 #    datos locales, no sobre un host, así que no aplican scope de red).
 case "$TOOL" in
-  jwt|trufflehog) : ;;
+  jwt|trufflehog|dnsgen) : ;;   # operan sobre datos locales (token/ruta/lista), no sobre un host
   *) if ! bash "$SCOPE_SH" check "$TARGET" >/dev/null 2>&1; then
        echo "[run-tool] DENEGADO: '$TARGET' fuera de scope" >&2
        echo "$(ts) DENY-SCOPE tool=$TOOL target=$TARGET" >> "$AUDIT"; exit 3
@@ -140,8 +141,15 @@ case "$TOOL" in
   # si ni así están, exit 4 y el agente cae a crtsh+httpx. dnsx lee la lista de hosts por stdin.
   subfinder)  _ensure subfinder subfinder || { echo "[run-tool] subfinder no disponible; usa 'crtsh'" >&2; exit 4; }
               _hostport "$TARGET"; exec subfinder -d "$H" -silent "$@" ;;
+  # dnsx: resolución + liveness Y brute DNS. Brute: pásale -d <dominio> -w <wordlist> (seclists
+  # horneado), p.ej. -w /usr/share/seclists/Discovery/DNS/subdomains-top1million-110000.txt.
+  # Filtra wildcard: añade -wd <dominio> (dnsx descarta el comodín para no dar falsos positivos).
   dnsx)       _ensure dnsx dnsx || { echo "[run-tool] dnsx no disponible; comprueba liveness con 'httpx'" >&2; exit 4; }
               exec dnsx -silent "$@" ;;
+  # dnsgen: genera PERMUTACIONES de una lista de subdominios conocidos (dev-api, api2, api-staging…)
+  # para luego resolverlas con dnsx. Lee un fichero o '-' (stdin). No toca la red (solo texto).
+  dnsgen)     command -v dnsgen >/dev/null 2>&1 || { echo "[run-tool] dnsgen no disponible (permutaciones)" >&2; exit 4; }
+              exec dnsgen "$@" ;;
   headers)    exec curl -skSIL --max-time 20 "$TARGET" "$@" ;;
   trufflehog) exec trufflehog filesystem "$TARGET" "$@" ;;   # target = ruta local
   jwt)        exec jwt_tool "$TARGET" "$@" ;;                 # target = token JWT

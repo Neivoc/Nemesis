@@ -7,16 +7,43 @@ más probabilidad de ser vulnerables, para que un pentest posterior ataque prime
 Ejecuta las herramientas SIEMPRE vía `run-tool.sh` (scope + auditoría). El alcance incluye el
 dominio objetivo **y todos sus subdominios** (scope.sh lo permite), más lo que diga `alcance:`.
 
-## 1 · Descubrimiento de activos (subdominios)
-Enumera subdominios del dominio raíz. PASIVO (no toca el objetivo). Usa **AMBAS fuentes y
-combínalas** — no te quedes con una sola: cada una encuentra subdominios que la otra no.
-- `subfinder <dominio>` → muchas fuentes pasivas (passive DNS, OTX, etc.). Si no está en la imagen,
-  `run-tool.sh` lo **instala bajo demanda** la primera vez — úsalo igualmente, NO lo descartes.
-- `crtsh <dominio>` → crt.sh (cert transparency). Parsea y **limpia**:
-  `jq -r '.[].name_value' | tr 'A-Z' 'a-z' | sed 's/^\*\.//' | grep -F ".DOMINIO" | sort -u`
-  (quita wildcards `*.`, pasa a minúsculas y descarta lo que no sea subdominio real del raíz, p.ej.
-  `dominio.dominio` o entradas con espacios).
-- Combina subfinder + crtsh, deduplica y guarda en `./out/subs.txt`.
+## 1 · Descubrimiento de activos (subdominios) — EN PROFUNDIDAD (multi-nivel)
+El objetivo NO es solo el 1er nivel: hay que llegar a 2º y 3er nivel (`dev.api.dominio`). Las
+fuentes pasivas por sí solas se quedan cortas (un subdominio interno sin certificado no aparece en
+CT ni en passive DNS). Encadena estas técnicas y VUELCA TODO a `./out/subs.txt` (dedup, minúsculas,
+sin `*.`). Las técnicas (a)(b)(c) son de SIEMPRE; (d)(e) SOLO en perfil **ruidoso** (activas).
+
+**(a) Pasivo — base (siempre).** Usa AMBAS fuentes y combínalas:
+- `subfinder <dominio>` → decenas de fuentes pasivas (passive DNS, OTX…). Si no está, `run-tool.sh`
+  lo instala bajo demanda. Con `--recursive` usa las fuentes que soportan enumeración recursiva.
+- `crtsh <dominio>` → crt.sh (cert transparency). `%.dominio` YA devuelve multi-nivel si tiene cert.
+  Parsea y limpia: `jq -r '.[].name_value' | tr 'A-Z' 'a-z' | sed 's/^\*\.//' | grep -F ".DOMINIO" | sort -u`.
+
+**(b) Recursión (siempre, barato).** Coge los subdominios 2º-nivel INTERESANTES por su nombre
+(api, dev, devel, staging, stg, test, qa, uat, admin, panel, internal, intra, corp, vpn, git, gitlab,
+jenkins, ci, k8s, mail…) y re-enuméralos COMO SI FUERAN RAÍZ: `subfinder <sub>` y `crtsh <sub>`.
+Así bajas a 3er nivel lo que esté en fuentes bajo ese 2º-nivel. Añade lo nuevo a subs.txt.
+
+**(c) Feedback del crawl/JS (siempre, gratis).** Extrae hostnames `*.dominio` que aparezcan en la
+salida de `katana` y en los bundles JS (regex `[a-z0-9_.-]+\.DOMINIO`), y reinyéctalos a subs.txt.
+Los front suelen apuntar a hosts de API/CDN de 3er nivel que ninguna fuente pasiva lista.
+
+**(d) Brute DNS (SOLO ruidoso) — el mayor salto para profundidad NO pública.**
+- `dnsx -d <dominio> -w <wordlist> -wd <dominio>` resuelve `palabra.dominio`. Wordlists horneadas en
+  seclists: `/usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt` (rápida) o `-110000`
+  (profunda). Para 3er nivel, repite con `-d <sub-2º-nivel>` sobre los 2º-nivel interesantes.
+- **WILDCARD OBLIGATORIO:** usa `-wd <dominio>` (dnsx descarta el comodín). Si el dominio tiene
+  `*.dominio`, SIN filtrar TODO "resuelve" y contaminas subs.txt con basura. Comprueba primero:
+  resuelve un nombre aleatorio improbable; si responde, hay wildcard → confía solo en lo filtrado.
+
+**(e) Permutaciones (SOLO ruidoso).** Genera variantes de los subs conocidos y resuélvelas:
+`dnsgen` toma subs.txt (o `-` por stdin) y emite `dev-api`, `api2`, `api-staging`, `api-dev`… →
+pásalas a `dnsx` (con `-wd`) y añade las que resuelven. Encuentra nombres ausentes de toda fuente.
+Flujo: `subs.txt → dnsgen → dnsx → resuelven → subs.txt`.
+
+**Cierre:** combina a+b+c (+d+e si ruidoso), deduplica y guarda en `./out/subs.txt`. NO uses Google
+dorking automatizado: es frágil (CAPTCHA/bloqueo) y aporta poco sobre subfinder+crt.sh; si quieres más
+cobertura de fuentes, configura API keys de subfinder. Un `site:*.dominio` puntual es chequeo manual.
 
 ## 2 · Liveness (qué está vivo)
 Resuelve y comprueba cuáles responden por HTTP(S):

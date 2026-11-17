@@ -54,10 +54,13 @@ hosts del objetivo: nada de httpx, katana, nuclei, headers ni http contra ellos.
 subdominios (crtsh/subfinder) y URLs históricas (wayback), correlaciona con OSINT, y puntúa con
 las SEÑALES QUE NO REQUIEREN TOCAR el host (sobre todo A: nombre del subdominio, y F: contexto)." ;;
   ruidoso)
-    TOOLS_LINE="crtsh, subfinder, dnsx, wayback, httpx, katana, headers, wafw00f, nuclei, http, trufflehog"
-    MODE_RULE="PERFIL RUIDOSO: enumeración completa + sondeo activo. Puedes hacer brute de
-subdominios con wordlist y content discovery más agresivo. Úsalo solo porque el encargo lo
-autoriza; sigue sin ser destructivo (no explotes, no borres, no floodees)." ;;
+    TOOLS_LINE="crtsh, subfinder (--recursive), dnsx (resolución Y brute con -w), dnsgen (permutaciones),
+    wayback, httpx, katana, headers, wafw00f, nuclei, http, trufflehog"
+    MODE_RULE="PERFIL RUIDOSO: enumeración COMPLETA Y PROFUNDA (multi-nivel) + sondeo activo. Aquí
+SÍ debes llegar a 2º/3er nivel de subdominio con las TRES técnicas activas (ver módulo 1): brute DNS
+con wordlist (dnsx -w seclists), permutaciones (dnsgen -> dnsx) y recursión sobre los subdominios
+interesantes. FILTRA SIEMPRE el wildcard DNS antes de brute (si no, todo 'resuelve' y es basura).
+Úsalo solo porque el encargo lo autoriza; sigue sin ser destructivo (no explotes, no borres, no floodees)." ;;
   *)
     MODE="estandar"
     TOOLS_LINE="crtsh, subfinder, dnsx, wayback, httpx, katana, headers, wafw00f, nuclei (ligero), http, trufflehog"
@@ -93,8 +96,21 @@ CÓMO EJECUTAR HERRAMIENTAS (regla absoluta):
 - Guarda material en ./out o ./loot (NUNCA /tmp ni rutas absolutas; el sandbox las rechaza).
 
 MÉTODO (sigue los módulos de la guía de abajo):
-1. Descubre subdominios de "$TARGET" con AMBAS fuentes y combínalas: 'subfinder' Y 'crtsh'
-   (cada una encuentra lo que la otra no) -> ./out/subs.txt (dedup, en minúsculas, sin '*.').
+1. Descubre subdominios de "$TARGET" EN PROFUNDIDAD (multi-nivel: 2º, 3er nivel…), no solo el
+   primer nivel. Encadena estas técnicas y VUELCA todo a ./out/subs.txt (dedup, minúsculas, sin '*.'):
+   a. PASIVO (siempre): 'subfinder' Y 'crtsh' combinados (cada una halla lo que la otra no). crt.sh
+      (%.dominio) ya devuelve multi-nivel si tiene cert; consérvalo.
+   b. RECURSIÓN (siempre, barato): re-enumera los subdominios 2º-nivel INTERESANTES (api, dev, staging,
+      test, admin, internal, corp, vpn, git, jenkins…) como si fueran raíz: 'subfinder --recursive' y/o
+      'subfinder <sub-2º-nivel>' y 'crtsh <sub-2º-nivel>'. Así bajas a 3er nivel lo que está en fuentes.
+   c. FEEDBACK del crawl/JS (siempre, gratis): extrae hostnames *.dominio que aparezcan en la salida de
+      'katana' y en los bundles JS, y reinyéctalos a subs.txt (suelen ser hosts de API de 3er nivel).
+   d. BRUTE DNS (SOLO perfil ruidoso): 'dnsx -d <dominio> -w <wordlist seclists> -wd <dominio>' para
+      resolver palabra.dominio; repítelo contra los 2º-nivel interesantes para 3er nivel. SIEMPRE con
+      filtrado de wildcard (-wd): si el dominio tiene comodín, sin filtrar TODO resuelve y es basura.
+   e. PERMUTACIONES (SOLO ruidoso): genera variantes de los subs conocidos con 'dnsgen' (dev-api, api2,
+      api-staging…) y RESUÉLVELAS con 'dnsx' (filtrando wildcard). Esto halla nombres que no están en
+      ninguna fuente pasiva. Flujo: subs.txt -> dnsgen -> dnsx -> añade los que resuelven.
 2. Liveness: quédate con los que responden (dnsx/httpx) -> ./out/live.txt. Anota CNAME
    (posible subdomain takeover) e IP. CLASIFICA scope: si un host RESPONDE por HTTP es accesible
    y PÚBLICO (objetivo válido). Si NO responde (muerto/filtrado) y además tiene naming de SISTEMA

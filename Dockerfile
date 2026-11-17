@@ -101,5 +101,15 @@ RUN git clone --depth 1 https://github.com/ticarpi/jwt_tool /opt/jwt_tool && \
 # --- Plantillas de nuclei horneadas en la imagen (reproducibilidad) ---
 RUN nuclei -update-templates -silent || true
 
+# dnsgen (permutaciones de subdominios para enumeración PROFUNDA, perfil ruidoso). Python puro;
+# venv propio para no chocar con PEP668 (externally-managed) de Debian trixie, + symlink en PATH.
+# El brute DNS en sí lo hace dnsx (-w) sobre las wordlists de seclists (ya horneadas); dnsgen solo
+# genera las variantes. Si falla, run-tool.sh devuelve 'no disponible' y el recon degrada sin romper.
+# Va al FINAL a propósito: así un rebuild cachea el navegador y solo construye esta capa.
+RUN python3 -m venv /opt/dnsgen/venv \
+    && /opt/dnsgen/venv/bin/pip install --no-cache-dir -q dnsgen \
+    && ln -sf /opt/dnsgen/venv/bin/dnsgen /usr/local/bin/dnsgen \
+    || echo "WARN: dnsgen no se horneó; las permutaciones quedarán no disponibles"
+
 WORKDIR /work
 CMD ["/bin/bash"]
