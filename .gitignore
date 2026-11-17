@@ -18,3 +18,7 @@ out/http-cookies.txt
 
 # Token del bot de Telegram (setWebhook) — NUNCA subir
 bot.txt
+
+# Clave API DeepSeek (local) — NUNCA subir
+api-deepsek.txt
+api-deepseek.txt
