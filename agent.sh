@@ -136,43 +136,63 @@ else
 fi
 
 # --- Navegador REAL (Playwright MCP) acotado al ORIGEN autorizado ---
-# APAGADO POR DEFECTO. El @playwright/mcp actual falla al navegar (bug 'Invalid URL' al
-# lanzar) y, antes, el sandbox de OpenCode rechaza rutas de navegador fuera del workspace.
-# Mientras no esté resuelto, un navegador roto NO debe tumbar la corrida: el agente trabaja
-# por HTTP (katana/http/nuclei...) y produce informe igual. Para re-habilitarlo cuando el MCP
-# funcione: exporta AGENT_BROWSER_MCP=1 (además de AGENT_BROWSER=1 que pone la imagen).
-# El código de abajo deja el navegador DENTRO del workspace (ruta que el sandbox permite) y
-# acotado al origen; queda listo para cuando se arregle el MCP.
+# OPERATIVO (arreglado 2026-11-17). El bug previo "Invalid URL" venía del ACOPLAMIENTO DE
+# VERSIONES: agent.sh instalaba un Chromium FIJO (playwright@1.56.0) que no casaba con el
+# playwright-core que empaqueta @playwright/mcp. Fix: pineamos el MCP y DERIVAMOS la versión de
+# playwright que ÉL empaqueta para instalar un Chromium EMPAREJADO (compatibilidad garantizada;
+# verificado localmente: launch + navigate OK). El navegador vive DENTRO del workspace (el
+# sandbox de OpenCode rechaza rutas fuera) y --allowed-origins lo acota al origen autorizado.
+#
+# Se activa cuando la imagen lo trae (AGENT_BROWSER=1) y además: AGENT_BROWSER_MCP=1 (explícito)
+# O el encargo es web-app/chatbot (AGENT_WEB_ONLY=1), que es donde el navegador es imprescindible
+# (render de XSS DOM/almacenado, interacción con el chatbot/SPA). AGENT_BROWSER_MCP=0 lo apaga a
+# la fuerza. Si algo falla, se degrada a HTTP-only sin tumbar la corrida.
+MCP_PW_VER="${AGENT_PW_MCP_VER:-0.0.85}"   # pin de @playwright/mcp (verificado operativo)
 BROWSER_NOTE=""
-if [ "${AGENT_BROWSER:-0}" = "1" ] && [ "${AGENT_BROWSER_MCP:-0}" = "1" ] && command -v jq >/dev/null 2>&1; then
+BROWSER_WANT=0
+if [ "${AGENT_BROWSER:-0}" = "1" ] && [ "${AGENT_BROWSER_MCP:-0}" != "0" ]; then
+  if [ "${AGENT_BROWSER_MCP:-0}" = "1" ] || [ "${AGENT_WEB_ONLY:-0}" = "1" ]; then BROWSER_WANT=1; fi
+fi
+if [ "$BROWSER_WANT" = "1" ] && command -v jq >/dev/null 2>&1; then
+  # Origen autorizado SIEMPRE bien formado (si el target viene sin esquema, anteponemos http://),
+  # y validado con new URL(): así --allowed-origins nunca dispara el "Invalid URL" histórico.
   ORIGIN="$(printf '%s' "$TARGET" | sed -E 's#^(https?://[^/]+).*#\1#')"
-  # El sandbox de OpenCode RECHAZA rutas fuera del proyecto. Por eso el navegador (ejecutable
-  # y perfil) debe vivir DENTRO del workspace. Copiamos el Chromium ya horneado en la imagen
-  # a ./.pw (rápido, local). En runtime HOME cambia (/github/home), así que no dependemos del
-  # cache por HOME: fijamos PLAYWRIGHT_BROWSERS_PATH y --executable-path explícitos.
+  case "$ORIGIN" in http://*|https://*) : ;; *) ORIGIN="http://$(printf '%s' "$TARGET" | sed -E 's#^https?://##; s#/.*##')" ;; esac
+  if ! node -e 'new URL(process.argv[1])' "$ORIGIN" >/dev/null 2>&1; then
+    echo "[agent] navegador: origen '$ORIGIN' no parseable; el agente seguirá SIN navegador" >&2; ORIGIN=""
+  fi
+  # El sandbox de OpenCode RECHAZA rutas fuera del proyecto: el navegador vive DENTRO del workspace.
   PW_DIR="$SCRIPT_DIR/.pw"; PW_PROFILE="$PW_DIR/profile"; PW_OUT="$SCRIPT_DIR/out/pw-output"
-  if ! find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' >/dev/null 2>&1 \
-     || [ -z "$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1)" ]; then
+  CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1)"
+  if [ -z "$CHROME_BIN" ] && [ -n "$ORIGIN" ]; then
     mkdir -p "$PW_DIR"
-    [ -d /root/.cache/ms-playwright ] && cp -a /root/.cache/ms-playwright/. "$PW_DIR"/ 2>/dev/null || true
-    if [ -z "$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1)" ]; then
-      PLAYWRIGHT_BROWSERS_PATH="$PW_DIR" npx -y playwright@1.56.0 install chromium >/dev/null 2>&1 || true
+    # Chromium EMPAREJADO: instala la MISMA versión de playwright que empaqueta el MCP pineado.
+    PW_VER="$(npm view "@playwright/mcp@$MCP_PW_VER" dependencies.playwright 2>/dev/null)"
+    [ -n "$PW_VER" ] && PLAYWRIGHT_BROWSERS_PATH="$PW_DIR" npx -y "playwright@$PW_VER" install chromium >/dev/null 2>&1 || true
+    CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1)"
+    # Fallback 1: playwright estable más reciente. Fallback 2: el Chromium horneado en la imagen.
+    if [ -z "$CHROME_BIN" ]; then
+      PLAYWRIGHT_BROWSERS_PATH="$PW_DIR" npx -y playwright install chromium >/dev/null 2>&1 || true
+      CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1)"
+    fi
+    if [ -z "$CHROME_BIN" ] && [ -d /root/.cache/ms-playwright ]; then
+      cp -a /root/.cache/ms-playwright/. "$PW_DIR"/ 2>/dev/null || true
+      CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1)"
     fi
   fi
-  CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1)"
   if [ -n "$ORIGIN" ] && [ -n "$CHROME_BIN" ]; then
     export PLAYWRIGHT_BROWSERS_PATH="$PW_DIR"
     mkdir -p "$PW_PROFILE" "$PW_OUT"
     RT_CONFIG="$SCRIPT_DIR/out/opencode.runtime.json"
-    if jq --arg o "$ORIGIN" --arg exe "$CHROME_BIN" --arg prof "$PW_PROFILE" --arg out "$PW_OUT" --arg pw "$PW_DIR" \
+    if jq --arg o "$ORIGIN" --arg exe "$CHROME_BIN" --arg prof "$PW_PROFILE" --arg out "$PW_OUT" --arg pw "$PW_DIR" --arg mcp "$MCP_PW_VER" \
          '. + {mcp: {playwright: {type:"local",
-            command:["npx","-y","@playwright/mcp@0.0.41","--browser","chromium","--headless",
+            command:["npx","-y",("@playwright/mcp@"+$mcp),"--browser","chromium","--headless",
                      "--executable-path",$exe,"--user-data-dir",$prof,"--output-dir",$out,
                      "--allowed-origins",$o],
             environment:{"PLAYWRIGHT_BROWSERS_PATH":$pw},
             enabled:true}}}' "$OPENCODE_CONFIG" > "$RT_CONFIG" 2>/dev/null; then
       export OPENCODE_CONFIG="$RT_CONFIG"
-      echo "[agent] navegador Playwright MCP habilitado (workspace: $CHROME_BIN), acotado a $ORIGIN" >&2
+      echo "[agent] navegador Playwright MCP habilitado (@playwright/mcp@$MCP_PW_VER, $CHROME_BIN), acotado a $ORIGIN" >&2
       BROWSER_NOTE="NAVEGADOR REAL disponible (Playwright MCP, headless), ACOTADO al origen $ORIGIN:
 - Úsalo mediante las herramientas del MCP de Playwright (navegar, escribir en campos, pulsar,
   tomar snapshot del DOM/accesibilidad), NO vía run-tool.sh. Es la ÚNICA excepción a la regla

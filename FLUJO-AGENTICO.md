@@ -32,7 +32,7 @@ scope + auditoría).
 3.  out/policy.env (intake)            # el intake.sh decidió web_only / forbid / focus; se FIJA aquí
 4.  Modo web-app (AGENT_WEB_ONLY)      # si el foco es un sitio/chatbot, run-tool bloquea nmap/testssl
 5.  Hand-off de sesión                 # creds.txt (placeholders) o SCAN_AUTH_HEADER (cabecera inyectada)
-6.  Navegador Playwright MCP           # APAGADO por defecto (bug @playwright/mcp "Invalid URL")
+6.  Navegador Playwright MCP           # OPERATIVO (fix 2026-11-17); auto-on en web/chatbot (ver §8)
 7.  [NUEVO] preflight-recon.sh         # recon determinista y EN PARALELO (ver §4)
 8.  Carga de playbooks/*.md            # el "saber-hacer" por clase de vuln
 9.  Construye el MISSION (prompt)      # misión + método + playbooks + recon previo + formato
@@ -156,8 +156,8 @@ Por eso las palancas elegidas no son "más herramientas", sino: **darle el recon
 (preflight) para que empiece con contexto, y **obligarle a perseverar** sobre el objetivo antes
 de rendirse (guardrail). Las deficiencias que estos cambios NO cierran, para seguirlas:
 
-- **Navegador apagado** → el chatbot/SPA sigue sin su herramienta principal (bug `@playwright/mcp`).
-  Mientras no se arregle, las vulns LLM quedan infra-probadas.
+- ~~**Navegador apagado**~~ → **RESUELTO (2026-11-17, ver §8).** El chatbot/SPA ya tiene su
+  herramienta principal; queda validar en una corrida real de CI.
 - **Evasión sin ejercitar** → los playbooks `xss-waf.md`/`bypass-403-404.md` existen pero ningún
   run los usó; el preflight ahora al menos **avisa del WAF**, pero falta forzar el intento.
 - **Sin verificación / no determinismo** → no hay segundo pase que revalide las PoC.
@@ -178,3 +178,38 @@ todo denegado), pero **no contra herramientas reales + target en scope**; la pri
 con `httpx/katana/arjun/nuclei` instalados y un lab autorizado es la prueba de fuego. Recomiendo
 lanzarlo primero contra el lab `54.166.141.194` (donde ya hay baseline) y comparar el nuevo
 `report.md` + `out/recon-preflight.md` con la corrida anterior.
+
+---
+
+## 8. [NUEVO 2026-11-17] Navegador Playwright MCP — operativo
+
+**Causa raíz del bug "Invalid URL":** acoplamiento de versiones. `agent.sh` instalaba un Chromium
+**fijo** (`playwright@1.56.0`) que no casaba con el `playwright-core` que empaqueta `@playwright/mcp`
+(cada versión del MCP trae el suyo: p.ej. `0.0.85` → `playwright 1.66.0-alpha`). Un navegador y un
+core desacoplados fallan al lanzar/navegar. A eso se sumaba que `--allowed-origins` podía recibir un
+origen malformado (target sin esquema → `new URL()` lanza "Invalid URL").
+
+**Fix (verificado localmente: launch + `tools/list` + navigate OK con el par emparejado):**
+- **Versión del MCP pineada** en `MCP_PW_VER` (def. `0.0.85`, override `AGENT_PW_MCP_VER`).
+- **Chromium EMPAREJADO:** se deriva la versión de playwright que empaqueta ESE MCP
+  (`npm view @playwright/mcp@$VER dependencies.playwright`) y se instala ese Chromium exacto en
+  `.pw/` (dentro del workspace, que es lo que el sandbox de OpenCode permite). Fallbacks: playwright
+  estable más reciente → Chromium horneado en la imagen.
+- **Origen endurecido:** si el target viene sin esquema se antepone `http://`, y se valida con
+  `node -e 'new URL(...)'` antes de pasarlo a `--allowed-origins`. Nunca más "Invalid URL".
+- **Config de runtime:** se genera `out/opencode.runtime.json` añadiendo el MCP `playwright`
+  (`type:local`, `command`, `environment`, `enabled:true`); probado que es JSON válido y preserva el
+  provider DeepSeek.
+
+**Cuándo se enciende:** requiere `AGENT_BROWSER=1` (lo trae la imagen) y además `AGENT_BROWSER_MCP=1`
+(explícito) **o** `AGENT_WEB_ONLY=1` (encargo web-app/chatbot, donde el navegador es imprescindible).
+`AGENT_BROWSER_MCP=0` lo fuerza apagado. Si algo falla, se degrada a HTTP-only sin tumbar la corrida.
+
+**Qué desbloquea:** interacción real con chatbot/SPA (prompt injection, OWASP LLM) y **confirmación
+por ejecución** de XSS DOM/almacenado — justo el eslabón que la regla de validación mínima deja como
+PENDIENTE cuando no hay navegador.
+
+**Pendiente de validación:** probado el servidor MCP y la instalación emparejada en local; falta la
+corrida real en CI (contenedor efímero, `HOME=/github/home`) con un target chatbot en scope
+(p.ej. el lab CrediBot `34.131.42.95:31889`). **Optimización futura:** hornear el Chromium emparejado
+en la imagen para evitar el ~125 MB de descarga por corrida.
