@@ -67,15 +67,24 @@ ENV PATH="/root/.opencode/bin:${PATH}"
 # NOTA: NO se usa 'playwright install --with-deps' porque su lista de deps apunta a nombres
 # de paquete de Ubuntu (libasound2, ttf-unifont...) que en Kali/Debian trixie tienen otro
 # nombre (libasound2t64, fonts-unifont...). Instalamos las deps a mano y luego el navegador.
+# Versión del servidor MCP de Playwright, FUENTE ÚNICA DE VERDAD (la comparte agent.sh
+# vía AGENT_PW_MCP_VER). El Chromium horneado se instala con la MISMA versión de playwright
+# que empaqueta este MCP (par emparejado) -> evita el bug "Invalid URL" por desajuste.
+# Si subes esta versión, RECONSTRUYE la imagen para rehornear el Chromium emparejado.
+ENV AGENT_PW_MCP_VER=0.0.85
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libnss3 libnspr4 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 \
         libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
         libxrandr2 libgbm1 libasound2t64 libatspi2.0-0t64 libpango-1.0-0 libcairo2 \
         libx11-6 libxcb1 libxext6 libxi6 fonts-liberation fonts-unifont && \
     apt-get clean && rm -rf /var/lib/apt/lists/* && \
-    npm install -g @playwright/mcp@0.0.41 playwright@1.56.0 && \
-    npx -y playwright@1.56.0 install chromium
-ENV AGENT_BROWSER=1
+    PW_VER="$(npm view @playwright/mcp@${AGENT_PW_MCP_VER} dependencies.playwright)" && \
+    echo "[build] @playwright/mcp@${AGENT_PW_MCP_VER} empaqueta playwright@${PW_VER}; horneando par emparejado" && \
+    npm install -g "@playwright/mcp@${AGENT_PW_MCP_VER}" "playwright@${PW_VER}" && \
+    npx -y "playwright@${PW_VER}" install chromium
+# AGENT_BROWSER=1: la imagen trae navegador. AGENT_PW_BAKED=1: el Chromium horneado está
+# EMPAREJADO con @playwright/mcp@$AGENT_PW_MCP_VER, así agent.sh lo COPIA a .pw (sin descargar).
+ENV AGENT_BROWSER=1 AGENT_PW_BAKED=1
 
 # garak (escáner LLM) NO se hornea: arrastra PyTorch (~6.7GB). Se instala
 # on-demand en llm-scan.sh, solo cuando se prueba un chatbot (fase gateada).

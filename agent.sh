@@ -166,17 +166,22 @@ if [ "$BROWSER_WANT" = "1" ] && command -v jq >/dev/null 2>&1; then
   CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1 || true)"
   if [ -z "$CHROME_BIN" ] && [ -n "$ORIGIN" ]; then
     mkdir -p "$PW_DIR"
-    # Chromium EMPAREJADO: instala la MISMA versión de playwright que empaqueta el MCP pineado.
-    PW_VER="$(npm view "@playwright/mcp@$MCP_PW_VER" dependencies.playwright 2>/dev/null)"
-    [ -n "$PW_VER" ] && PLAYWRIGHT_BROWSERS_PATH="$PW_DIR" npx -y "playwright@$PW_VER" install chromium >/dev/null 2>&1 || true
-    CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1 || true)"
-    # Fallback 1: playwright estable más reciente. Fallback 2: el Chromium horneado en la imagen.
-    if [ -z "$CHROME_BIN" ]; then
-      PLAYWRIGHT_BROWSERS_PATH="$PW_DIR" npx -y playwright install chromium >/dev/null 2>&1 || true
+    # 1) PREFERIR el Chromium HORNEADO en la imagen, pero SOLO si está EMPAREJADO con el MCP
+    #    (la imagen pone AGENT_PW_BAKED=1 cuando horneó con AGENT_PW_MCP_VER): copia local
+    #    rápida, SIN descarga. Con una imagen vieja (sin el marcador) se salta este paso.
+    if [ "${AGENT_PW_BAKED:-0}" = "1" ] && [ -d /root/.cache/ms-playwright ]; then
+      cp -a /root/.cache/ms-playwright/. "$PW_DIR"/ 2>/dev/null || true
       CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1 || true)"
     fi
-    if [ -z "$CHROME_BIN" ] && [ -d /root/.cache/ms-playwright ]; then
-      cp -a /root/.cache/ms-playwright/. "$PW_DIR"/ 2>/dev/null || true
+    # 2) Si no hay horneado usable, instalar el Chromium EMPAREJADO en runtime (descarga).
+    if [ -z "$CHROME_BIN" ]; then
+      PW_VER="$(npm view "@playwright/mcp@$MCP_PW_VER" dependencies.playwright 2>/dev/null)"
+      [ -n "$PW_VER" ] && PLAYWRIGHT_BROWSERS_PATH="$PW_DIR" npx -y "playwright@$PW_VER" install chromium >/dev/null 2>&1 || true
+      CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1 || true)"
+    fi
+    # 3) Último recurso: playwright estable más reciente.
+    if [ -z "$CHROME_BIN" ]; then
+      PLAYWRIGHT_BROWSERS_PATH="$PW_DIR" npx -y playwright install chromium >/dev/null 2>&1 || true
       CHROME_BIN="$(find "$PW_DIR" -type f -name chrome -path '*chrome-linux*' 2>/dev/null | head -1 || true)"
     fi
   fi
