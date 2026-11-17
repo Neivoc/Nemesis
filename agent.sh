@@ -269,6 +269,22 @@ MÉTODO (itera como un pentester real, no solo como escáner):
    NO floods. Si el siguiente paso fuera destructivo, descríbelo razonado en vez de hacerlo.
 5. Mantente SIEMPRE dentro de "$TARGET" y sus subdominios en scope.
 
+VALIDACIÓN MÍNIMA — CONFIRMAR ANTES DE REPORTAR (OBLIGATORIO, ver playbook validacion-minima.md):
+Ninguna vuln entra en la tabla de hallazgos sin que TÚ la hayas CONFIRMADO con la prueba mínima
+necesaria y no destructiva. No reportes lo "posible": demuéstralo o no va.
+- Haz lo MÍNIMO que lo pruebe y PÁRATE ahí. Ej.: RCE -> ejecuta 'id' (o 'whoami; hostname') y pega
+  la salida; con eso basta. Si la prueba mínima no concluye (es ciega), ESCALA el método de prueba
+  lo justo (eco -> diferencia -> tiempo con 'sleep' repetido 2-3x -> OOB) y, en cuanto confirmes, para.
+- NO confíes en el "detectado" de un escáner (dalfox/nuclei): es un CANDIDATO; confírmalo tú.
+- XSS (clave, por los falsos positivos): REFLEJO NO ES EJECUCIÓN. Un valor reflejado NO es XSS.
+  Confirma que tus metacaracteres (< > " ' /) llegan SIN CODIFICAR a un contexto que EJECUTA. Si
+  vuelven como &lt;/&gt; o escapados, es FALSO POSITIVO: descártalo. Con navegador: renderiza y
+  confirma que EJECUTA (alert/callback). Sin navegador: repórtalo como "reflejado en contexto
+  ejecutable, ejecución NO verificada" y deja la confirmación como PENDIENTE en 'Limitaciones';
+  NO lo marques como XSS confirmado.
+- Lo que no confirmes NO va en la tabla: va como "Candidato sin confirmar" con qué faltó para cerrarlo.
+Tras confirmar, aplica el escalado a máximo impacto (paso 4 / escalado-impacto.md).
+
 COBERTURA Y MAPEO (actúa como un pentester experto, sé exhaustivo):
 - LOS PLAYBOOKS Y LA CHECKLIST SON EL PISO, NO EL TECHO. Cubren las clases conocidas para que no
   se te escape ninguna, pero ERES LIBRE y se espera que vayas MÁS ALLÁ: estudia la tecnología y la
