@@ -22,7 +22,7 @@ jobs:
   bench:
     runs-on: ubuntu-latest
     container:
-      image: docker.io/ares001/kali-linuxia:v1.5.0
+      image: docker.io/ares001/kali-linuxia:v1.6.0
     services:
       vampi:
         image: erev0s/vampi:latest
