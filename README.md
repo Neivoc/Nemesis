@@ -1,4 +1,4 @@
-# Nemesis — Pipeline agéntico de pentest y recon (activos autorizados)
+# Nemesis — Pipeline agéntico de pentest y recon
 
 Plataforma de **evaluación ofensiva agéntica** que corre **entera en GitHub Actions** y se
 opera desde **Telegram**. Una IA (DeepSeek vía OpenCode) **decide y ejecuta** herramientas por sí
@@ -7,14 +7,10 @@ misma —siempre a través de un wrapper con allowlist + scope + auditoría— i
 `findings.json` estructurado. Incluye una fase de **reconocimiento** que enumera subdominios y los
 **rankea** por probabilidad de vulnerabilidad.
 
-> ⚠️ **Úsalo SOLO contra activos propios o con autorización explícita** (tus labs, un VDP, un
-> programa de bug bounty con tu cuenta). Apuntar a terceros sin permiso es ilegal. El alcance se
-> valida **en código** (`scope.sh`), nunca por la IA.
-
 ---
 
-## Filosofía: cascarón reutilizable
-El repo es un **motor genérico**, no está cocido para ningún objetivo. Lo adaptas a cada engagement
+## Filosofía: Harness reutilizable
+El repo es un **motor genérico**, no está anidado para ningún objetivo. Lo adaptas a cada engagement
 con dos perillas, sin tocar código:
 - **Alcance → por encargo.** El `target` + la línea `alcance:` viajan en la petición, no en el repo.
 - **Comportamiento → perfil.** (rápido/profundo/solo-web/chatbot/VDP-seguro en pentest;
